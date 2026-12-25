@@ -27,14 +27,33 @@ jobs:
           SDKMANAGER=$(find $ANDROID_HOME -name sdkmanager | head -n 1)
           yes | $SDKMANAGER "ndk;29.0.13846066" || true
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
+      - name: Extract ZIP and locate gradlew
+        run: |
+          for z in *.zip; do
+            if [ -f "$z" ]; then
+              echo "Extracting $z ..."
+              unzip -q "$z" -d project_src
+            fi
+          done
+
+          GRADLEW_PATH=$(find . -name "gradlew" -type f | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "ERROR: gradlew not found!"
+            exit 1
+          fi
+
+          echo "Found gradlew at: $GRADLEW_PATH"
+          chmod +x "$GRADLEW_PATH"
+          DIR=$(dirname "$GRADLEW_PATH")
+          echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: blackbox-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: project_src/**/build/outputs/apk/debug/*.apk

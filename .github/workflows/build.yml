@@ -27,7 +27,12 @@ jobs:
           SDKMANAGER=$(find $ANDROID_HOME -name sdkmanager | head -n 1)
           yes | $SDKMANAGER "ndk;29.0.13846066" || true
 
-      - name: Extract ZIP and locate gradlew
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+
+      - name: Extract ZIP, verify edits, locate gradlew
         run: |
           for z in *.zip; do
             if [ -f "$z" ]; then
@@ -35,6 +40,20 @@ jobs:
               unzip -q "$z" -d project_src
             fi
           done
+
+          echo "=== Checking your GMS edits inside ZIP ==="
+          if find project_src -name "GmsVirtualServices.java" | grep -q .; then
+            echo "OK: GmsVirtualServices.java FOUND"
+          else
+            echo "WARNING: GmsVirtualServices.java NOT FOUND in ZIP"
+          fi
+
+          if find project_src -name "GmsPackageBootstrap.java" | grep -q .; then
+            echo "OK: GmsPackageBootstrap.java FOUND"
+          else
+            echo "WARNING: GmsPackageBootstrap.java NOT FOUND in ZIP"
+          fi
+          echo "=========================================="
 
           GRADLEW_PATH=$(find . -name "gradlew" -type f | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
@@ -48,11 +67,14 @@ jobs:
           echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
 
       - name: Build Debug APK
+        env:
+          GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1024m"
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace --no-daemon
 
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: blackbox-debug-apk

@@ -32,12 +32,7 @@ jobs:
           SDKMANAGER=$(find $ANDROID_HOME -name sdkmanager | head -n 1)
           yes | $SDKMANAGER "ndk;29.0.13846066" || true
 
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-          df -h
-
-      - name: Extract ZIP, verify edits, locate gradlew
+      - name: Extract ZIP and locate gradlew
         run: |
           for z in *.zip; do
             if [ -f "$z" ]; then
@@ -46,27 +41,12 @@ jobs:
             fi
           done
 
-          echo "=== Checking your GMS edits inside ZIP ==="
-          if find project_src -name "GmsVirtualServices.java" | grep -q .; then
-            echo "OK: GmsVirtualServices.java FOUND"
-          else
-            echo "WARNING: GmsVirtualServices.java NOT FOUND in ZIP"
-          fi
-
-          if find project_src -name "GmsPackageBootstrap.java" | grep -q .; then
-            echo "OK: GmsPackageBootstrap.java FOUND"
-          else
-            echo "WARNING: GmsPackageBootstrap.java NOT FOUND in ZIP"
-          fi
-          echo "=========================================="
-
           GRADLEW_PATH=$(find . -name "gradlew" -type f | head -n 1)
           if [ -z "$GRADLEW_PATH" ]; then
             echo "ERROR: gradlew not found!"
             exit 1
           fi
 
-          echo "Found gradlew at: $GRADLEW_PATH"
           chmod +x "$GRADLEW_PATH"
           DIR=$(dirname "$GRADLEW_PATH")
           echo "PROJECT_DIR=$DIR" >> $GITHUB_ENV
@@ -76,10 +56,19 @@ jobs:
           GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1024m"
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug --stacktrace --no-daemon
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          set +e
+          ./gradlew assembleDebug --stacktrace --no-daemon > /tmp/build_full.log 2>&1
+          EXIT_CODE=$?
+
+          echo "================ ERROR SUMMARY ================"
+          grep -n -A 15 -B 2 -E "FAILURE:|What went wrong:|Execution failed|error:|Caused by:" /tmp/build_full.log | tail -n 60
+          echo "=============================================="
+
+          exit $EXIT_CODE
 
       - name: Upload APK
-        if: always()
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: blackbox-debug-apk

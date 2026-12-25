@@ -53,16 +53,20 @@ jobs:
 
       - name: Build Debug APK
         env:
-          GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1024m"
+          GRADLE_OPTS: "-Xmx3g -XX:MaxMetaspaceSize=1024m -Dorg.gradle.jvmargs=--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED"
         run: |
           cd "$PROJECT_DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           set +e
-          ./gradlew assembleDebug --stacktrace --no-daemon > /tmp/build_full.log 2>&1
+          ./gradlew assembleDebug --stacktrace --no-daemon --warning-mode all > /tmp/build_full.log 2>&1
           EXIT_CODE=$?
 
           echo "================ ERROR SUMMARY ================"
-          grep -n -A 15 -B 2 -E "FAILURE:|What went wrong:|Execution failed|error:|Caused by:" /tmp/build_full.log | tail -n 60
+          grep -n -A 20 -B 5 -E "FAILURE:|What went wrong:|Execution failed|error:|Caused by:" /tmp/build_full.log | tail -n 100
+          echo "=============================================="
+
+          echo "================ LAST 80 LINES ================"
+          tail -n 80 /tmp/build_full.log
           echo "=============================================="
 
           exit $EXIT_CODE

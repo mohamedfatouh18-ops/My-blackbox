@@ -1,0 +1,29 @@
+name: Unzip Source
+
+on:
+  push:
+    branches: [ source-unzipped ]
+    paths: [ '.github/workflows/unzip.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP into source/
+        run: |
+          rm -rf source
+          unzip -q NewBlackbox-main.zip -d source
+          find source -name ".git" -prune -exec rm -rf {} +
+
+      - name: Commit extracted source
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f source
+          git diff --cached --quiet || git commit -m "Extract source from ZIP"
+          git push origin HEAD:source-unzipped

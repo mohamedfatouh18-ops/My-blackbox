@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
+
+
+
+    <PreferenceCategory app:title="@string/other">
+        <Preference
+                app:key="check_app_update"
+                app:title="@string/update_check_now" />
+
+        <SwitchPreferenceCompat
+                app:key="root_hide"
+                app:title="@string/hide_root" />
+
+        <SwitchPreferenceCompat
+                app:key="daemon_enable"
+                app:title="@string/daemon_enable" />
+
+        <SwitchPreferenceCompat
+                app:key="disable_flag_secure"
+                app:title="@string/disable_flag_secure"
+                app:summary="@string/disable_flag_secure_summary" />
+
+        <SwitchPreferenceCompat
+                app:key="sfi_audit_enable"
+                app:title="@string/sfi_audit_enable"
+                app:summary="@string/sfi_audit_enable_summary" />
+
+        <SwitchPreferenceCompat
+                app:key="script_floating_toggle"
+                app:defaultValue="true"
+                app:title="@string/scripts_floating_toggle"
+                app:summary="@string/scripts_floating_toggle_summary" />
+
+        <Preference
+                app:key="test_runner"
+                app:title="@string/test_runner" />
+
+        <Preference
+                android:key="send_logs"
+                android:title="Send Logs"
+                android:summary="Upload debug logs to developer" />
+
+    </PreferenceCategory>
+
+</PreferenceScreen>

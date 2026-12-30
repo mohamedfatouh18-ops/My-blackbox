@@ -1,0 +1,146 @@
+package top.niunaijun.blackbox.utils;
+
+import android.os.Build;
+import android.util.Log;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import top.niunaijun.blackbox.BlackBoxCore;
+
+
+public class NativeUtils {
+    public static final String TAG = "VirtualM";
+
+    public static void copyNativeLib(File apk, File nativeLibDir) throws Exception {
+        if (apk == null) {
+            return;
+        }
+        copyNativeLib(Collections.singletonList(apk), nativeLibDir);
+    }
+
+    public static void copyNativeLib(List<File> apks, File nativeLibDir) throws Exception {
+        if (apks == null || apks.isEmpty()) {
+            return;
+        }
+        long startTime = System.currentTimeMillis();
+        if (!nativeLibDir.exists()) {
+            nativeLibDir.mkdirs();
+        }
+        String[] candidateAbis = getCandidateAbis();
+        try {
+            for (File apk : apks) {
+                if (apk == null || !apk.exists() || !apk.isFile()) {
+                    continue;
+                }
+                try (ZipFile zipfile = new ZipFile(apk.getAbsolutePath())) {
+                    boolean copied = false;
+                    for (String abi : candidateAbis) {
+                        if (findAndCopyNativeLib(zipfile, abi, nativeLibDir)) {
+                            copied = true;
+                            break;
+                        }
+                    }
+                    if (!copied) {
+                        findAndCopyNativeLib(zipfile, "armeabi", nativeLibDir);
+                    }
+                }
+            }
+        } finally {
+            Log.d(TAG, "Done! +" + (System.currentTimeMillis() - startTime) + "ms");
+        }
+    }
+
+    private static String[] getCandidateAbis() {
+        boolean is64Bit = BlackBoxCore.is64Bit();
+        String[] primary = is64Bit ? Build.SUPPORTED_64_BIT_ABIS : Build.SUPPORTED_32_BIT_ABIS;
+        if (primary != null && primary.length > 0) {
+            return primary;
+        }
+        if (Build.CPU_ABI != null && !Build.CPU_ABI.isEmpty()) {
+            return is64Bit
+                    ? new String[]{Build.CPU_ABI, "arm64-v8a", "x86_64"}
+                    : new String[]{Build.CPU_ABI, "armeabi-v7a", "armeabi", "x86"};
+        }
+        return is64Bit
+                ? new String[]{"arm64-v8a", "x86_64"}
+                : new String[]{"armeabi-v7a", "armeabi", "x86"};
+    }
+
+
+    private static boolean findAndCopyNativeLib(ZipFile zipfile, String cpuArch, File nativeLibDir) throws Exception {
+        Log.d(TAG, "Try to copy plugin's cup arch: " + cpuArch);
+        boolean findLib = false;
+        boolean findSo = false;
+        byte buffer[] = null;
+        String libPrefix = "lib/" + cpuArch + "/";
+        ZipEntry entry;
+        Enumeration e = zipfile.entries();
+
+        while (e.hasMoreElements()) {
+            entry = (ZipEntry) e.nextElement();
+            String entryName = entry.getName();
+            if (!findLib && !entryName.startsWith("lib/")) {
+                continue;
+            }
+            findLib = true;
+            if (!entryName.endsWith(".so") || !entryName.startsWith(libPrefix)) {
+                continue;
+            }
+
+            if (buffer == null) {
+                findSo = true;
+                Log.d(TAG, "Found plugin's cup arch dir: " + cpuArch);
+                buffer = new byte[8192];
+            }
+
+            String libName = entryName.substring(entryName.lastIndexOf('/') + 1);
+            Log.d(TAG, "verify so " + libName);
+
+
+
+
+
+            File libFile = new File(nativeLibDir, libName);
+            if (libFile.exists() && libFile.length() == entry.getSize()) {
+                Log.d(TAG, libName + " skip copy");
+                continue;
+            }
+            FileOutputStream fos = new FileOutputStream(libFile);
+            Log.d(TAG, "copy so " + entry.getName() + " of " + cpuArch);
+            copySo(buffer, zipfile.getInputStream(entry), fos);
+        }
+
+        if (!findLib) {
+            Log.d(TAG, "Fast skip all!");
+            return true;
+        }
+
+        return findSo;
+    }
+
+    private static void copySo(byte[] buffer, InputStream input, OutputStream output) throws IOException {
+        BufferedInputStream bufferedInput = new BufferedInputStream(input);
+        BufferedOutputStream bufferedOutput = new BufferedOutputStream(output);
+        int count;
+
+        while ((count = bufferedInput.read(buffer)) > 0) {
+            bufferedOutput.write(buffer, 0, count);
+        }
+        bufferedOutput.flush();
+        bufferedOutput.close();
+        output.close();
+        bufferedInput.close();
+        input.close();
+    }
+}

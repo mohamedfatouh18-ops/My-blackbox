@@ -221,7 +221,10 @@ public final class GmsBridge {
                 }
             } catch (Throwable ignored) {
             }
-            if (ctx != null) {
+            // In strict mode, never resolve a guest package name through the host
+            // PackageManager. Only the virtual PackageManager result above is trusted.
+            if (ctx != null
+                    && !top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
                 try {
                     Context pkgCtx = ctx.createPackageContext(targetPkg,
                             Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);

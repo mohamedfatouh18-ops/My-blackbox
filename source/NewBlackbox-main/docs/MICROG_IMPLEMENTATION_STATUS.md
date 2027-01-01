@@ -232,3 +232,10 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Corrected a stale unit-test call to `consumeForHost(requestId, expectedPermissionCount)` so the host-consumption one-shot test exercises the current API signature.
 - Cross-checked Android 10 AOSP `Activity.dispatchActivityResult(String, int, int, Intent, String)`: when `resultWho` begins with the framework runtime-permission prefix, this method routes to `dispatchRequestPermissionsResult`, which reads the two permission-name/result extras and calls `onRequestPermissionsResult`. The current broker callback uses this dispatch entry point and Android 10 extra-key strings. This validates the intended framework dispatch route at source level only; runtime reflection access, Activity/Fragment delivery, and EMUI 12 behavior remain unverified.
 - Remaining device tests: request permissions from a guest Activity and Fragment; test mixed grant/deny; confirm persistence and `checkSelfPermission`; verify revocation and user isolation; test process/activity death and consent-UI launch failure. Do not mark the permission broker runtime-complete until these pass on Android 10/EMUI 12.
+
+
+### Android 10 startActivity argument-boundary hardening (2027-01-01)
+
+- Reviewed `StartActivityCompat` against the Android 10 `IActivityManager.startActivity` argument order: the Android 10 layout uses the intent at index 2, followed by resolved type, result token, resultWho and request code. The existing non-R layout maps these fields in that order.
+- Found an off-by-one guard in each argument accessor: checking `args.length < index` allowed an access when `args.length == index`, which is out of bounds. Replaced the repeated checks with a shared predicate requiring a non-negative index strictly smaller than the argument-array length.
+- This prevents malformed or unexpectedly short argument arrays from causing an index exception in the compatibility accessors. It does not prove that a vendor-modified EMUI Binder signature matches the AOSP Android 10 layout; runtime verification on the target device remains outstanding.

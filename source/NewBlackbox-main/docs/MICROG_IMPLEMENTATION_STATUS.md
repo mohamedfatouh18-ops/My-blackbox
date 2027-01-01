@@ -239,3 +239,12 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Reviewed `StartActivityCompat` against the Android 10 `IActivityManager.startActivity` argument order: the Android 10 layout uses the intent at index 2, followed by resolved type, result token, resultWho and request code. The existing non-R layout maps these fields in that order.
 - Found an off-by-one guard in each argument accessor: checking `args.length < index` allowed an access when `args.length == index`, which is out of bounds. Replaced the repeated checks with a shared predicate requiring a non-negative index strictly smaller than the argument-array length.
 - This prevents malformed or unexpectedly short argument arrays from causing an index exception in the compatibility accessors. It does not prove that a vendor-modified EMUI Binder signature matches the AOSP Android 10 layout; runtime verification on the target device remains outstanding.
+
+
+### Permission-request interception ordering (2027-01-01)
+
+- Moved the production `ACTION_REQUEST_PERMISSIONS` broker branch ahead of embedded-Google activity routing and generic host-package/external activity routing in `ActivityManagerCommonProxy.StartActivity`.
+- Kept the explicitly test-scoped `GuestBridgePlugins` interception ahead of the production broker, and still gated by `BridgePolicy.isTestUser`; normal guest users cannot enter that test path.
+- This closes an ordering gap where a permission-controller request could be forwarded through an earlier activity-routing branch rather than reaching the guest consent broker.
+- The broker still depends on a valid guest activity token, the Android 10 Binder argument layout, and successful host consent Activity launch. If consent Activity launch fails after registration, the request remains pending until its existing 60-second expiry; explicit cancellation on launch failure remains a follow-up hardening item.
+- CI and EMUI runtime validation for these latest ordering changes are pending; no device-level permission behavior is claimed as verified.

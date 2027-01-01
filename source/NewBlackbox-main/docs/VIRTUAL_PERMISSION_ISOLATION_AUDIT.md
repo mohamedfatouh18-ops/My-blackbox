@@ -1,0 +1,55 @@
+# Virtual Permission Isolation Audit
+
+## Scope
+
+This audit reviews the current Android 10 guest permission path in:
+
+- `IPackageManagerProxy`
+- `IPermissionManagerProxy`
+- `IAppOpsManagerProxy`
+- `BPackageSettings` and `BPackageUserState`
+
+It is a source-level audit. It does not claim that runtime permissions or AppOps are isolated on a device.
+
+## Findings
+
+### 1. No per-virtual-user runtime permission state
+
+`BPackageUserState` currently persists only installed, stopped, and hidden flags. It does not persist granted runtime permissions, permission flags, or AppOps modes. `BPackageSettings` therefore cannot currently answer a guest permission check from a durable virtual-user permission record.
+
+### 2. PackageManager permission checks can be redirected to the host
+
+In `IPackageManagerProxy`, `checkPermission` and `checkSelfPermission` rewrite an installed guest package name to the container host package before invoking the Android implementation for permissions not covered by special cases. This means the result may reflect the host application's permission state rather than the guest package's state.
+
+### 3. PermissionManager checks also use host identity
+
+`IPermissionManagerProxy.CheckPermissionHook` rewrites installed guest package names to the host package and calls the host permission manager. The `checkUidPermission` path also uses host-oriented parameter rewriting. The existing `FAKE_PACKAGE_SIGNATURE` special case is separately scoped, but it is not a general virtual permission implementation.
+
+### 4. Broad special-case grants bypass normal permission state
+
+`IPackageManagerProxy` currently returns GRANTED for broad audio, storage/media, and notification/Xiaomi permission categories without consulting a per-guest grant record. The same special-case policy is duplicated across checkPermission and checkSelfPermission. This is compatibility behavior, not a secure permission boundary.
+
+### 5. AppOps is not isolated
+
+`IAppOpsManagerProxy.invoke` returns permissive default values for method names beginning with check, note, or start. Several explicit hooks also return MODE_ALLOWED for operations such as checkOperation, noteOperation, startOp, and checkPackage. These paths do not maintain per-guest AppOps state and can make operations appear allowed independently of Android's host AppOps decision.
+
+### 6. Runtime permission requests are not virtualized
+
+The current `RequestPermissions` hook logs and forwards the request. There is no matching virtual grant/revoke/flags store in the inspected package settings classes. A host permission dialog or host package state must not be mistaken for a guest permission decision.
+
+## Safe implementation sequence
+
+1. Add a persisted permission state keyed by virtual user ID and guest package name. Store grant state and permission flags separately from the host app.
+2. Validate requested permissions against the guest package manifest and Android permission protection level.
+3. Implement guest-scoped check, grant, revoke, and permission-flag operations against that store.
+4. Define an explicit, narrow bridge for permissions that genuinely require host consent. A host grant must be represented as a bridge capability, not as a general guest grant.
+5. Virtualize AppOps per guest package/virtual UID, or explicitly deny unsupported operations in strict mode. Never use a blanket MODE_ALLOWED fallback as an isolation policy.
+6. Preserve Android 10 runtime permission request UX through a controlled host consent flow, then record the resulting capability in the virtual permission store.
+7. Add tests for cross-user isolation, undeclared permissions, denied permissions, revocation, host-only grants, and AppOps mode mapping before enabling strict mode by default.
+
+## Current status
+
+- No permission-state implementation is claimed by this audit.
+- No AppOps isolation fix is claimed.
+- Strict isolation must remain opt-in until these paths are implemented and device-tested.
+- This document does not claim full Android OS isolation; the host OS remains responsible for kernel and hardware services.

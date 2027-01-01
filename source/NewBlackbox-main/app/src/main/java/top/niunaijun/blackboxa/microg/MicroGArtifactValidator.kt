@@ -27,7 +27,9 @@ object MicroGArtifactValidator {
     ): Result {
         val fingerprints = signerCertificates.map { sha256(it) }.sorted()
         if (packageName != role.packageName) return Result(false, Failure.PACKAGE_NOT_ALLOWED, fingerprints)
-        if (minSdkVersion > currentSdkVersion) return Result(false, Failure.MIN_SDK_UNSUPPORTED, fingerprints)
+        if (minSdkVersion < 1 || minSdkVersion > currentSdkVersion) {
+            return Result(false, Failure.MIN_SDK_UNSUPPORTED, fingerprints)
+        }
         if (fingerprints.isEmpty()) return Result(false, Failure.SIGNER_MISSING, fingerprints)
         val trusted = trustedSignerSha256.map { normalizeFingerprint(it) }.toSet()
         if (trusted.isEmpty() || fingerprints.any { it !in trusted }) {

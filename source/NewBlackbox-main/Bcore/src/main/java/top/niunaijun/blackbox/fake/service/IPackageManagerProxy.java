@@ -416,6 +416,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
+                return BuildCompat.isN()
+                        ? ParceledListSliceCompat.create(new ArrayList<ResolveInfo>())
+                        : new ArrayList<ResolveInfo>();
+            }
             if (AppSystemEnv.targetsHostGooglePackage(intent)) {
                 return method.invoke(who, args);
             }
@@ -443,6 +448,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             int flags = MethodParameterUtils.toInt(args[1]);
             ProviderInfo providerInfo = BlackBoxCore.getBPackageManager().resolveContentProvider(authority, flags, BActivityThread.getUserId());
             if (providerInfo == null) {
+                if (AppSystemEnv.shouldBlockHostGoogleProviderFallback(authority, BActivityThread.getUserId())) {
+                    return null;
+                }
                 return method.invoke(who, args);
             }
             return providerInfo;

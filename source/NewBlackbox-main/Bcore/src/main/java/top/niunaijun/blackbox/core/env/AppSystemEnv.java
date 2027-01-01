@@ -69,7 +69,7 @@ public class AppSystemEnv {
     public static boolean isGooglePackage(String packageName) {
         return "com.android.vending".equals(packageName)
                 || "com.google.android.gms".equals(packageName)
-                || "com.google.android.gsf".equals(packageName);
+                || "com.google.android.gsf".equals(packageName)\n                || "com.google.android.gsf.login".equals(packageName);
     }
 
     /**

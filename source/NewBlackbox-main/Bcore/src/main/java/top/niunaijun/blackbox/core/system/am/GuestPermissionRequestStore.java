@@ -92,10 +92,16 @@ final class GuestPermissionRequestStore {
      * A mismatched caller cannot consume another guest's request.
      */
     /** Host completion path: atomically consume by opaque ID after caller authorization. */
-    synchronized PendingRequest consumeForHost(String requestId) {
-        if (requestId == null) return null;
+    synchronized PendingRequest consumeForHost(String requestId, int expectedPermissionCount) {
+        if (requestId == null || expectedPermissionCount <= 0
+                || expectedPermissionCount > MAX_PERMISSIONS_PER_REQUEST) return null;
         purgeExpiredLocked(SystemClock.elapsedRealtime());
-        return pending.remove(requestId);
+        PendingRequest request = pending.get(requestId);
+        if (request == null || request.permissionNames.length != expectedPermissionCount) {
+            return null;
+        }
+        pending.remove(requestId);
+        return request;
     }
 
     synchronized PendingRequest consume(String requestId, Object expectedOwnerProcess,

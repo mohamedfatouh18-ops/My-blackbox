@@ -89,27 +89,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         addMethodHook(new XiaomiSecurityBypass());
     }
 
+    /**
+     * PackageManager hooks execute in the process that owns the guest Binder proxy.
+     * Use BlackBox's process initialization marker instead of guessing from stack
+     * frames: guest applications may call through framework/reflection frames that
+     * contain no application class, while host-side internal calls may contain
+     * unrelated application frames.
+     */
     private static boolean isGuestInitiatedCall() {
-        StackTraceElement[] trace = Thread.currentThread().getStackTrace();
-        for (StackTraceElement el : trace) {
-            String cls = el.getClassName();
-            if (cls == null
-                    || cls.startsWith("dalvik.")
-                    || cls.startsWith("java.")
-                    || cls.startsWith("javax.")
-                    || cls.startsWith("sun.")
-                    || cls.startsWith("com.sun.")
-                    || cls.startsWith("jdk.")
-                    || cls.startsWith("libcore.")
-                    || cls.startsWith("android.")
-                    || cls.startsWith("com.android.")
-                    || cls.startsWith("top.niunaijun.blackbox.")
-                    || cls.startsWith("$Proxy")) {
-                continue;
-            }
-            return true;
-        }
-        return false;
+        return BActivityThread.isThreadInit();
     }
 
     private static boolean shouldBlockGuestHostPackageMetadata(String packageName) {

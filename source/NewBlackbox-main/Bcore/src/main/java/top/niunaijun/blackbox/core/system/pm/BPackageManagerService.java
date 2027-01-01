@@ -27,6 +27,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -534,6 +536,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     
                 }
 
+                new BVirtualPermissionStore(userId).clearPackage(packageName);
                 if (removeApp) {
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
@@ -561,6 +564,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                         }
                         onPackageUninstalled(packageName, true, userId);
                     }
+                for (Integer userId : ps.getUserIds()) {
+                    new BVirtualPermissionStore(userId).clearPackage(packageName);
+                }
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }
@@ -595,6 +601,43 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 uninstallPackageAsUser(packageName, userId);
             }
         }
+    }
+
+    /**
+     * Checks a guest permission without consulting the host PackageManager.
+     * Only explicitly stored grants for permissions requested in the guest
+     * manifest are accepted. This intentionally fails closed until the
+     * virtual permission request UI grants a permission.
+     */
+    public int checkVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        if (!declared.contains(permissionName)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        return new BVirtualPermissionStore(userId).isGranted(packageName, permissionName, declared)
+                ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+    }
+
+    public boolean grantVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
+            return false;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) return false;
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        return new BVirtualPermissionStore(userId).grant(packageName, permissionName, declared);
+    }
+
+    public boolean revokeVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null) return false;
+        return new BVirtualPermissionStore(userId).revoke(packageName, permissionName);
     }
 
     @Override

@@ -26,6 +26,8 @@ The upstream release notes distinguish Huawei builds from ordinary custom-ROM bu
 - This flow does not download or bundle proprietary Google APKs.
 - The existing `GmsBridge` is New Black Box's embedded Google-auth compatibility implementation. It is not upstream microG GmsCore.
 - No complete guest-only signature-spoofing implementation or upstream microG integration is claimed at this point.
+- The current `FAKE_PACKAGE_SIGNATURE` compatibility permission gate is not signature spoofing: in strict mode it is granted only when the matching Google component is installed for that virtual user. Virtual `getPackageInfo` still reports the APK's actual package signature; it does not synthesize Google's production signing certificate.
+- In strict isolation, Google activity/service/receiver/provider resolution must stay virtual-first and must never fall through to matching host Google components when the virtual lookup misses.
 - The host device's signature policy must remain untouched. Do not add root, bootloader-unlock, system-partition, or host-framework patch requirements to the normal app flow.
 
 ## Required implementation gates

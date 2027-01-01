@@ -277,3 +277,10 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Found an edge case in `BVirtualPermissionStore.applyDecisions`: when a batch added enough new grants to exceed `MAX_ENTRIES`, the method could return from inside the mutation loop after earlier entries had already been added to the in-memory set. Those partial changes were not persisted, but could remain visible to permission checks in the current process.
 - Changed the method to count all new grants and validate capacity before taking/mutating the snapshot. Only after the full batch passes validation are grant/revoke decisions applied and persisted.
 - Existing rollback-on-persist-failure behavior remains in place. This fix addresses the preflight/partial-mutation edge case; it does not replace dedicated boundary tests or device validation.
+
+
+### Final ordering check: embedded Google activity routing (2027-01-01)
+
+- A follow-up review found one earlier `isEmbeddedGoogleActivityIntent` fast path still positioned above the guest runtime-permission broker, despite the prior move of the main Google sign-in and host-routing branches.
+- Moved that fast path below the permission broker as well, so the permission-controller action is checked before all embedded-Google activity shortcuts in this hook.
+- This is an ordering correction only. It does not change embedded Google activity behavior for non-permission intents, and still requires CI plus Android 10 runtime testing.

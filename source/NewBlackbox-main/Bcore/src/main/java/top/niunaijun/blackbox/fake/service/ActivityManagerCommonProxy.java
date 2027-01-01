@@ -47,10 +47,6 @@ public class ActivityManagerCommonProxy {
             Slog.d(TAG, "Hook in : " + intent);
             assert intent != null;
 
-            if (top.niunaijun.blackbox.gms.GmsBridge.isEmbeddedGoogleActivityIntent(intent)) {
-                return method.invoke(who, args);
-            }
-
             int userId = BActivityThread.getUserId();
 
             // Runtime permission requests must be brokered before any Google or host-activity
@@ -90,6 +86,10 @@ public class ActivityManagerCommonProxy {
                     return -1;
                 }
             }
+            if (top.niunaijun.blackbox.gms.GmsBridge.isEmbeddedGoogleActivityIntent(intent)) {
+                return method.invoke(who, args);
+            }
+
             if (top.niunaijun.blackbox.gms.GmsBridge.isEmbeddedGmsEnabled(userId)
                     && top.niunaijun.blackbox.gms.GmsBridge.isGoogleSignInIntent(intent)) {
                 Intent bridgeIntent = top.niunaijun.blackbox.gms.GmsBridge.createSignInBridgeIntent(

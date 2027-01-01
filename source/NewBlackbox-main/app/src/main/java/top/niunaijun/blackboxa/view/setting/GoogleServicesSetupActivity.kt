@@ -100,7 +100,7 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
             lines.add(getString(R.string.google_diag_pm_status, if (pmAvailable) getString(R.string.google_diag_available) else getString(R.string.google_diag_unavailable)))
             lines.add(getString(R.string.google_diag_bridge, if (gmsInstalled) getString(R.string.google_diag_virtual_gms) else getString(R.string.google_diag_embedded_bridge)))
             lines.add(getString(R.string.google_diag_warning))
-            main.post { diagnostics.text = lines.joinToString("\\n") }
+            main.post { diagnostics.text = lines.joinToString("\n") }
         }.start()
     }
 

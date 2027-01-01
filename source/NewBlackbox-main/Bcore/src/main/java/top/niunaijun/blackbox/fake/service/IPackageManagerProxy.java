@@ -440,7 +440,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return ParceledListSliceCompat.create(new ArrayList<ResolveInfo>());
             }
             List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
-                    .queryIntentServices(intent, flags, type, BActivityThread.getUserId());
+                    .queryIntentServices(intent, flags, BActivityThread.getUserId());
             return ParceledListSliceCompat.create(resolves);
         }
     }

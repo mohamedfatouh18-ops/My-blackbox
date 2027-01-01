@@ -92,3 +92,13 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Whole-package uninstall now treats a failed virtual permission-store cleanup as an uninstall failure and retains shared package metadata rather than silently reporting complete cleanup.
 - Virtual-user deletion keeps ownership of the full permission-store wipe in `BUserManagerService.deleteUser()`, after package cleanup and before user data directories are removed. This also removes stale grants for package names no longer present in the package database; user deletion aborts if the store cannot be cleared.
 - These changes are source-level lifecycle safeguards. Persistence-failure injection and reinstall-after-uninstall runtime tests remain outstanding; no device behavior is claimed.
+
+
+
+### Permission override and persistence review (2027-01-01)
+
+- `GuestBridgePlugins.checkPermissionOverride()` explicitly returns no override for `android.permission.FAKE_PACKAGE_SIGNATURE`, so the test-bridge permission policy cannot short-circuit the dedicated GMS Core gate in `IPermissionCheckerProxy`. This is a source-level check, not a runtime test.
+- The virtual permission store uses a shared per-user instance and synchronizes its read/write operations. Corrupt or unreadable stores deny grants. `clearUser()` invalidates the in-memory store before deletion and verifies that both the base file and AtomicFile backup are absent before reporting success.
+- Important remaining durability limitation: if `revoke()` or `clearPackage()` changes the in-memory set but `persist()` fails, the current process marks the store invalid and denies further reads. However, AtomicFile failure recovery may restore the previous on-disk snapshot; after a process restart, an older grant could therefore be loaded again. The current implementation must not be described as guaranteeing durable revocation under storage-write failure.
+- Required follow-up: add deterministic storage-failure tests for grant, revoke, package cleanup and user deletion; then design a durable fail-closed recovery/tombstone strategy that does not report revocation success unless the deny state survives restart. Do not weaken AtomicFile recovery or silently delete backups without a tested recovery protocol.
+- `IPermissionCheckerProxy` checks the bridge override before the dedicated compatibility permission, but the bridge method explicitly excludes that permission. The guest-only GMS Core check is therefore not bypassed by this known bridge path. Other permission hooks and Android 10 overloads still require runtime coverage.

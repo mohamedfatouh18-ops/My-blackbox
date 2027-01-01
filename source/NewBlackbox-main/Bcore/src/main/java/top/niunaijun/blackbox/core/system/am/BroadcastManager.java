@@ -33,7 +33,11 @@ public class BroadcastManager implements PackageMonitor {
 
     private final BActivityManagerService mAms;
     private final BPackageManagerService mPms;
-    private final Map<String, List<BroadcastReceiver>> mReceivers = new HashMap<>();
+
+    // A manifest receiver registration belongs to one virtual user. Keeping the
+    // user dimension here prevents installing/uninstalling one user's copy from
+    // silently replacing another user's host-side broadcast bridge.
+    private final Map<String, Map<Integer, List<BroadcastReceiver>>> mReceivers = new HashMap<>();
     private final Map<String, PendingResultData> mReceiversData = new HashMap<>();
 
     private final Handler mHandler = new Handler(Looper.getMainLooper()) {
@@ -83,40 +87,103 @@ public class BroadcastManager implements PackageMonitor {
         List<BPackageSettings> bPackageSettings = mPms.getBPackageSettings();
         for (BPackageSettings bPackageSetting : bPackageSettings) {
             BPackage bPackage = bPackageSetting.pkg;
-            registerPackage(bPackage);
-        }
-    }
-
-    private void registerPackage(BPackage bPackage) {
-        synchronized (mReceivers) {
-            Slog.d(TAG, "register: " + bPackage.packageName + ", size: " + bPackage.receivers.size());
-            for (BPackage.Activity receiver : bPackage.receivers) {
-                List<BPackage.ActivityIntentInfo> intents = receiver.intents;
-                for (BPackage.ActivityIntentInfo intent : intents) {
-                    ProxyBroadcastReceiver proxyBroadcastReceiver = new ProxyBroadcastReceiver();
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver, intent.intentFilter, Context.RECEIVER_EXPORTED);
-                    } else {
-                        BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver, intent.intentFilter);
-                    }
-                    addReceiver(bPackage.packageName, proxyBroadcastReceiver);
+            for (Integer userId : bPackageSetting.getUserIds()) {
+                if (userId != null && bPackageSetting.getInstalled(userId)) {
+                    registerPackage(bPackage, userId);
                 }
             }
         }
     }
 
-    private void addReceiver(String packageName, BroadcastReceiver receiver) {
-        List<BroadcastReceiver> broadcastReceivers = mReceivers.get(packageName);
-        if (broadcastReceivers == null) {
-            broadcastReceivers = new ArrayList<>();
-            mReceivers.put(packageName, broadcastReceivers);
+    private void registerPackage(BPackage bPackage, int userId) {
+        synchronized (mReceivers) {
+            Map<Integer, List<BroadcastReceiver>> users = mReceivers.get(bPackage.packageName);
+            if (users == null) {
+                users = new HashMap<>();
+                mReceivers.put(bPackage.packageName, users);
+            }
+            if (users.containsKey(userId)) {
+                return;
+            }
+
+            List<BroadcastReceiver> registered = new ArrayList<>();
+            Slog.d(TAG, "register: " + bPackage.packageName + ", userId: " + userId
+                    + ", size: " + bPackage.receivers.size());
+            try {
+                for (BPackage.Activity receiver : bPackage.receivers) {
+                    List<BPackage.ActivityIntentInfo> intents = receiver.intents;
+                    for (BPackage.ActivityIntentInfo intent : intents) {
+                        ProxyBroadcastReceiver proxyBroadcastReceiver = new ProxyBroadcastReceiver(userId);
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver,
+                                    intent.intentFilter, Context.RECEIVER_EXPORTED);
+                        } else {
+                            BlackBoxCore.getContext().registerReceiver(proxyBroadcastReceiver,
+                                    intent.intentFilter);
+                        }
+                        registered.add(proxyBroadcastReceiver);
+                    }
+                }
+                users.put(userId, registered);
+            } catch (Throwable error) {
+                // Roll back partial registration so a retry cannot leave duplicates.
+                for (BroadcastReceiver receiver : registered) {
+                    try {
+                        BlackBoxCore.getContext().unregisterReceiver(receiver);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (users.isEmpty()) {
+                    mReceivers.remove(bPackage.packageName);
+                }
+                Slog.e(TAG, "Unable to register manifest receivers for "
+                        + bPackage.packageName + " userId=" + userId, error);
+            }
         }
-        broadcastReceivers.add(receiver);
+    }
+
+    private void unregisterPackageUser(String packageName, int userId) {
+        synchronized (mReceivers) {
+            Map<Integer, List<BroadcastReceiver>> users = mReceivers.get(packageName);
+            if (users == null) {
+                return;
+            }
+            List<BroadcastReceiver> receivers = users.remove(userId);
+            if (receivers != null) {
+                Slog.d(TAG, "unregisterReceiver Package: " + packageName
+                        + ", userId: " + userId + ", size: " + receivers.size());
+                for (BroadcastReceiver receiver : receivers) {
+                    try {
+                        BlackBoxCore.getContext().unregisterReceiver(receiver);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            if (users.isEmpty()) {
+                mReceivers.remove(packageName);
+            }
+        }
+    }
+
+    private void unregisterPackage(String packageName) {
+        synchronized (mReceivers) {
+            Map<Integer, List<BroadcastReceiver>> users = mReceivers.remove(packageName);
+            if (users == null) {
+                return;
+            }
+            for (List<BroadcastReceiver> receivers : users.values()) {
+                for (BroadcastReceiver receiver : receivers) {
+                    try {
+                        BlackBoxCore.getContext().unregisterReceiver(receiver);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
     }
 
     public void sendBroadcast(PendingResultData pendingResultData) {
         synchronized (mReceiversData) {
-            
             mReceiversData.put(pendingResultData.mBToken, pendingResultData);
             Message obtain = Message.obtain(mHandler, MSG_TIME_OUT, pendingResultData);
             mHandler.sendMessageDelayed(obtain, TIMEOUT);
@@ -137,41 +204,20 @@ public class BroadcastManager implements PackageMonitor {
 
     @Override
     public void onPackageUninstalled(String packageName, boolean removeApp, int userId) {
+        // The package metadata is shared, but installed state is per-user. Always
+        // remove only the registration belonging to the user being uninstalled.
+        unregisterPackageUser(packageName, userId);
         if (removeApp) {
-            synchronized (mReceivers) {
-                List<BroadcastReceiver> broadcastReceivers = mReceivers.get(packageName);
-                if (broadcastReceivers != null) {
-                    Slog.d(TAG, "unregisterReceiver Package: " + packageName + ", size: " + broadcastReceivers.size());
-                    for (BroadcastReceiver broadcastReceiver : broadcastReceivers) {
-                        try {
-                            BlackBoxCore.getContext().unregisterReceiver(broadcastReceiver);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-                mReceivers.remove(packageName);
-            }
+            unregisterPackage(packageName);
         }
     }
 
     @Override
     public void onPackageInstalled(String packageName, int userId) {
-        synchronized (mReceivers) {
-            List<BroadcastReceiver> oldReceivers = mReceivers.remove(packageName);
-            if (oldReceivers != null) {
-                for (BroadcastReceiver receiver : oldReceivers) {
-                    if (receiver != null) {
-                        try {
-                            BlackBoxCore.getContext().unregisterReceiver(receiver);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-            }
-            BPackageSettings bPackageSetting = mPms.getBPackageSetting(packageName);
-            if (bPackageSetting != null) {
-                registerPackage(bPackageSetting.pkg);
-            }
+        unregisterPackageUser(packageName, userId);
+        BPackageSettings bPackageSetting = mPms.getBPackageSetting(packageName);
+        if (bPackageSetting != null && bPackageSetting.getInstalled(userId)) {
+            registerPackage(bPackageSetting.pkg, userId);
         }
     }
 }

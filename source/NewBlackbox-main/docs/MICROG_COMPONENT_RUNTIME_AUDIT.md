@@ -375,3 +375,66 @@ The returned install result is therefore not a reliable durability signal.
 
 This is a source-level finding only. No fault-injection or Android device test
 has been run, and no code fix is included in this review.
+
+
+## Follow-up review: package settings load and startup recovery
+
+The package-settings persistence path was traced through `Settings`,
+`BPackageSettings`, `BPackageManagerService.systemReady()`, and the install
+flow. The following source-level findings are confirmed:
+
+- `Settings` loads the UID map in its constructor, but package settings are
+  reconstructed later by `scanPackage()`. The scan walks directories under
+  `BEnvironment.getAppRootDir()`; each package directory is treated as the
+  package-code root and its `package.conf` is unmarshalled into
+  `BPackageSettings`.
+- `scanPackage()` does not check whether `listFiles()` returned null before
+  iterating. An unreadable or unavailable app-root directory can therefore
+  cause a startup/scan exception rather than a controlled, recoverable result.
+- `Settings.updatePackageLP()` calls `bPackageSettings.save()` after reading
+  and reconstructing the package, but ignores the boolean result and then
+  inserts the settings object into `mPackages`. A failed atomic write is not
+  distinguished from a successful normalization/persistence.
+- The catch path for any exception while loading a package deletes the
+  package's app directory, removes its in-memory package record, kills its
+  processes, and notifies monitors. This treats malformed metadata, transient
+  I/O errors, and genuinely invalid package state alike. In particular, a
+  temporary read failure can trigger destructive deletion of package code.
+- `BPackageManagerService.systemReady()` invokes `mSettings.scanPackage()`
+  before rebuilding component resolver entries. There is currently no
+  uninstall/install transaction recovery phase between settings load and
+  component registration.
+- The normal install path calls `bPackageSettings.save()` after setting the
+  user's installed bit, but ignores its boolean result. It then rebuilds
+  components, calls `scanPackage(packageName)`, notifies package monitors,
+  and returns the current `InstallResult`. Thus the persistence result is
+  not used as a commit condition.
+- The install path's follow-up `scanPackage(packageName)` reloads settings
+  from disk. If that reload fails, its catch path can delete the just-created
+  app directory; the caller does not receive a distinct failure from
+  `scanPackage()` because the method returns void.
+
+### Recovery and implementation requirements
+
+1. Make package scanning return an explicit structured outcome (loaded,
+   absent, corrupt, or I/O failure); do not delete package code on an
+   undifferentiated exception.
+2. Treat an unreadable app-root or package configuration as a recoverable
+   scan error. Preserve the on-disk data until integrity checks establish that
+   it is safe to quarantine or remove.
+3. Make package-settings persistence a required commit step. A false result
+   from `BPackageSettings.save()` must prevent install success and must not
+   publish component registrations or package-installed notifications.
+4. Establish a durable transaction/recovery record before destructive
+   install, update, or uninstall filesystem changes. Startup must reconcile
+   those records before `BroadcastManager` or component registrations can
+   expose affected packages.
+5. Add fault-injection tests for app-root listing failure, missing/truncated
+   `package.conf`, AtomicFile write failure, failure during post-install
+   rescan, and restart while an install/uninstall transaction is pending.
+6. Preserve the existing multi-user package record and shared code when
+   recovering a failure that affects only one virtual user.
+
+These findings are based on source inspection. They do not establish that a
+particular failure has occurred on the user's device, and no transaction
+journal or runtime recovery implementation is claimed by this review.

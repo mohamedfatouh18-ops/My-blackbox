@@ -11,6 +11,11 @@
                 app:summary="@string/strict_isolation_summary" />
 
         <Preference
+                app:key="microg_setup"
+                app:title="microG — فحص ملفات خدمات Google البديلة"
+                app:summary="فحص APK وبصمة التوقيع؛ التثبيت لا يزال محجوباً حتى اكتمال التحقق الرسمي" />
+
+        <Preference
                 app:key="check_app_update"
                 app:title="@string/update_check_now" />
 

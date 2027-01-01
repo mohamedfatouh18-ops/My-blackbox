@@ -54,7 +54,23 @@ public class AppSystemEnv {
     }
 
     public static boolean isOpenPackage(String packageName) {
+        // Core Google package IDs must never be exposed through the host PackageManager
+        // while strict isolation is enabled, even if a package is also in an allowlist.
+        if (VirtualizationPolicy.isStrictIsolationEnabled() && isGooglePackage(packageName)) {
+            return false;
+        }
         return sSystemPackages.contains(packageName) || isHostGooglePackage(packageName);
+    }
+
+    public static boolean shouldBlockHostGoogleFallback(Intent intent, int userId) {
+        if (!VirtualizationPolicy.isStrictIsolationEnabled() || intent == null) {
+            return false;
+        }
+        Intent target = intent.getComponent() == null && intent.getSelector() != null
+                ? intent.getSelector() : intent;
+        ComponentName component = target.getComponent();
+        String packageName = component == null ? target.getPackage() : component.getPackageName();
+        return isGooglePackage(packageName) && !isVirtualGooglePackageInstalled(packageName, userId);
     }
 
     public static boolean isOpenPackage(ComponentName componentName) {

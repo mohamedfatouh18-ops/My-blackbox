@@ -151,4 +151,6 @@
     <string name="google_batch_failed">فشل تثبيت %1$s: %2$s</string>
     <string name="google_batch_success">تم تثبيت %1$d مكون. المكونات المتبقية: %2$d</string>
     <string name="google_batch_incomplete">بعض المكونات ما زالت غير مثبتة؛ أعد اختيار ملفاتها فقط.</string>
+    <string name="strict_isolation_title">العزل الافتراضي الصارم</string>
+    <string name="strict_isolation_summary">يمنع مسارات محددة للرجوع إلى حزم Google والتوقيعات ومحمّلات الفئات الموجودة على الهاتف. قد تتوقف بعض التطبيقات وميزات Google عن العمل. أغلق التطبيقات الافتراضية وأعد فتحها بعد التغيير.</string>
 </resources>

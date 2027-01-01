@@ -18,6 +18,11 @@ class SettingFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
+        findPreference<Preference>("microg_setup")?.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), MicroGSetupActivity::class.java))
+            true
+        }
+
         findPreference<Preference>("check_app_update")?.setOnPreferenceClickListener {
             (requireActivity() as SettingActivity).appUpdates.checkNow()
             true

@@ -126,5 +126,20 @@
     <string name="google_virtual_install_failed">فشل التثبيت داخل الحاوية.</string>
     <string name="google_install_error">تعذر التثبيت: %1$s
 اختر ملفًا متوافقًا لهذه الخطوة وحاول مرة أخرى.</string>
-    <string name="google_sdk_error">يتطلب هذا الملف Android API %1$d، بينما يوفر الجهاز API %2$d.</string>\n    <string name="google_run_diagnostics">فحص خدمات Google داخل الحاوية</string>\n    <string name="google_diagnostics_hint">شغّل الفحص لمعرفة الحزم التي يراها مدير الحزم الافتراضي.</string>\n    <string name="google_diagnostics_running">جارٍ فحص الحزم الافتراضية…</string>\n    <string name="google_diag_installed">مثبتة</string>\n    <string name="google_diag_missing">غير مثبتة</string>\n    <string name="google_diag_signatures">عدد التوقيعات: %1$d</string>\n    <string name="google_diag_pm_error">تعذر فحص مدير الحزم: %1$s</string>\n    <string name="google_diag_pm_status">مدير الحزم الافتراضي: %1$s</string>\n    <string name="google_diag_available">يستجيب</string>\n    <string name="google_diag_unavailable">غير متاح</string>\n    <string name="google_diag_bridge">مسار GMS: %1$s</string>\n    <string name="google_diag_virtual_gms">حزمة GMS افتراضية مثبتة؛ الجسر المدمج متوقف لهذا المستخدم</string>\n    <string name="google_diag_embedded_bridge">لا توجد حزمة GMS افتراضية؛ يستخدم التطبيق جسر التوافق المدمج</string>\n    <string name="google_diag_warning">وجود الحزم أو توقيعاتها لا يثبت عمل تسجيل الدخول أو مزامنة الحسابات أو الإشعارات أو Play Store أو Integrity. يلزم اختبار فعلي لكل خدمة.</string>\n    <string name="google_all_accepted">الحزم الأربع موجودة داخل مدير الحزم الافتراضي. هذا لا يعني أن خدمات Google تعمل.</string>
+    <string name="google_sdk_error">يتطلب هذا الملف Android API %1$d، بينما يوفر الجهاز API %2$d.</string>
+    <string name="google_run_diagnostics">فحص خدمات Google داخل الحاوية</string>
+    <string name="google_diagnostics_hint">شغّل الفحص لمعرفة الحزم التي يراها مدير الحزم الافتراضي.</string>
+    <string name="google_diagnostics_running">جارٍ فحص الحزم الافتراضية…</string>
+    <string name="google_diag_installed">مثبتة</string>
+    <string name="google_diag_missing">غير مثبتة</string>
+    <string name="google_diag_signatures">عدد التوقيعات: %1$d</string>
+    <string name="google_diag_pm_error">تعذر فحص مدير الحزم: %1$s</string>
+    <string name="google_diag_pm_status">مدير الحزم الافتراضي: %1$s</string>
+    <string name="google_diag_available">يستجيب</string>
+    <string name="google_diag_unavailable">غير متاح</string>
+    <string name="google_diag_bridge">مسار GMS: %1$s</string>
+    <string name="google_diag_virtual_gms">حزمة GMS افتراضية مثبتة؛ الجسر المدمج متوقف لهذا المستخدم</string>
+    <string name="google_diag_embedded_bridge">لا توجد حزمة GMS افتراضية؛ يستخدم التطبيق جسر التوافق المدمج</string>
+    <string name="google_diag_warning">وجود الحزم أو توقيعاتها لا يثبت عمل تسجيل الدخول أو مزامنة الحسابات أو الإشعارات أو Play Store أو Integrity. يلزم اختبار فعلي لكل خدمة.</string>
+    <string name="google_all_accepted">الحزم الأربع موجودة داخل مدير الحزم الافتراضي. هذا لا يعني أن خدمات Google تعمل.</string>
 </resources>

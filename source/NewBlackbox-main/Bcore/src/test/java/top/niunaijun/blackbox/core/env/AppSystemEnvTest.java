@@ -50,15 +50,21 @@ public class AppSystemEnvTest {
     }
 
     @Test
-    public void fakeSignatureCompatibilityPermissionRequiresVirtualGooglePackageInStrictMode() {
+    public void fakeSignatureCompatibilityPermissionIsLimitedToInstalledVirtualGmsCore() {
         assertTrue(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
                 true, "com.google.android.gms", true));
         assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
                 true, "com.google.android.gms", false));
         assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
-                true, "com.example.app", true));
-        assertTrue(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
                 false, "com.google.android.gms", false));
+        assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                true, "com.google.android.gsf", true));
+        assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                true, "com.android.vending", true));
+        assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                true, "com.example.app", true));
+        assertFalse(AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                false, "com.example.app", true));
     }
 
 }

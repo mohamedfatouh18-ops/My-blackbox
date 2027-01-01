@@ -7,51 +7,40 @@ import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 
 import top.niunaijun.blackbox.core.env.BEnvironment;
 
 /**
- * Persistent runtime-permission grants owned by a BlackBox virtual user.
+ * Versioned, per-virtual-user runtime permission grant storage.
  *
- * <p>This store deliberately does not consult Android's host PackageManager.
- * Callers must validate that a permission is declared by the virtual package
- * before calling grant(). A missing or unreadable store is treated as no grants.</p>
- *
- * <p>Version 1 uses a separate AtomicFile per virtual user. It does not alter
- * the legacy positional BPackageSettings Parcel format.</p>
+ * Callers must verify that a permission is declared by the guest package before
+ * invoking grant(). This class never consults the host PackageManager.
+ * Missing or corrupt state fails closed (no grants).
  */
 public final class BVirtualPermissionStore {
     private static final int MAGIC = 0x42565053; // BVPS
     private static final int VERSION = 1;
     private static final int MAX_ENTRIES = 100000;
-    private static final String FILE_PREFIX = "virtual-permissions-";
-    private static final String FILE_SUFFIX = ".bin";
+    private static final char SEPARATOR = '#';
 
-    private final int userId;
     private final AtomicFile file;
     private final Set<String> grants = new HashSet<>();
     private boolean loaded;
     private boolean valid = true;
 
     public BVirtualPermissionStore(int userId) {
-        if (userId < 0) {
-            throw new IllegalArgumentException("userId must be non-negative");
-        }
-        this.userId = userId;
+        if (userId < 0) throw new IllegalArgumentException("userId must be non-negative");
         File directory = BEnvironment.getSystemDir();
         if (!directory.exists() && !directory.mkdirs() && !directory.isDirectory()) {
             throw new IllegalStateException("Cannot create virtual system directory");
         }
-        this.file = new AtomicFile(new File(directory, FILE_PREFIX + userId + FILE_SUFFIX));
+        file = new AtomicFile(new File(directory, "virtual-permissions-" + userId + ".bin"));
     }
 
-    /** Returns true only for an explicitly persisted grant for this user/package/permission. */
     public synchronized boolean isGranted(String packageName, String permissionName,
                                           Set<String> declaredPermissions) {
         validateIdentity(packageName, permissionName);
@@ -62,10 +51,6 @@ public final class BVirtualPermissionStore {
         return valid && grants.contains(key(packageName, permissionName));
     }
 
-    /**
-     * Persists an explicit virtual grant. The permission must be present in the
-     * package's parsed manifest permission set supplied by the caller.
-     */
     public synchronized boolean grant(String packageName, String permissionName,
                                       Set<String> declaredPermissions) {
         validateIdentity(packageName, permissionName);
@@ -84,16 +69,19 @@ public final class BVirtualPermissionStore {
         return persist();
     }
 
-    /** Removes all permission grants belonging to a virtual package. */
     public synchronized boolean clearPackage(String packageName) {
         validatePackage(packageName);
         ensureLoaded();
-        String prefix = packageName + "\\n";
-        grants.removeIf(value -> value.startsWith(prefix));
+        String prefix = packageName + SEPARATOR;
+        Set<String> retained = new HashSet<>();
+        for (String entry : grants) {
+            if (!entry.startsWith(prefix)) retained.add(entry);
+        }
+        grants.clear();
+        grants.addAll(retained);
         return persist();
     }
 
-    /** Removes the complete permission store for a deleted virtual user. */
     public synchronized void clearUser() {
         grants.clear();
         loaded = true;
@@ -124,9 +112,7 @@ public final class BVirtualPermissionStore {
                 validateIdentity(packageName, permissionName);
                 grants.add(key(packageName, permissionName));
             }
-            if (input.read() != -1) {
-                throw new IOException("Trailing data in virtual permission store");
-            }
+            if (input.read() != -1) throw new IOException("Trailing data");
             valid = true;
         } catch (Exception corruptOrUnreadable) {
             grants.clear();
@@ -143,7 +129,7 @@ public final class BVirtualPermissionStore {
             output.writeInt(VERSION);
             output.writeInt(grants.size());
             for (String entry : grants) {
-                int separator = entry.indexOf('\\n');
+                int separator = entry.indexOf(SEPARATOR);
                 if (separator <= 0 || separator == entry.length() - 1) {
                     throw new IOException("Invalid in-memory permission key");
                 }
@@ -162,20 +148,20 @@ public final class BVirtualPermissionStore {
     }
 
     private static String key(String packageName, String permissionName) {
-        return packageName + "\\n" + permissionName;
+        return packageName + SEPARATOR + permissionName;
     }
 
     private static void validateIdentity(String packageName, String permissionName) {
         validatePackage(packageName);
         if (permissionName == null || permissionName.length() == 0
-                || permissionName.length() > 512 || permissionName.indexOf('\\n') >= 0) {
+                || permissionName.length() > 512 || permissionName.indexOf(SEPARATOR) >= 0) {
             throw new IllegalArgumentException("Invalid permission name");
         }
     }
 
     private static void validatePackage(String packageName) {
         if (packageName == null || packageName.length() == 0
-                || packageName.length() > 255 || packageName.indexOf('\\n') >= 0) {
+                || packageName.length() > 255 || packageName.indexOf(SEPARATOR) >= 0) {
             throw new IllegalArgumentException("Invalid package name");
         }
     }

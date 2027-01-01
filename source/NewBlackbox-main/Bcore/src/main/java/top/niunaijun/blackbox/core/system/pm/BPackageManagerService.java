@@ -594,6 +594,16 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         if (ps == null)
             return;
         int i = BPackageInstallerService.get().clearPackage(ps, userId);
+        if (i < 0) {
+            Slog.e(TAG, "clearPackage failed for " + packageName
+                    + " userId=" + userId + " result=" + i);
+            return;
+        }
+        // Clearing guest data also resets its virtual runtime permission consent.
+        if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+            Slog.e(TAG, "Unable to persist permission reset after clearing "
+                    + packageName + " for userId=" + userId);
+        }
     }
 
     @Override

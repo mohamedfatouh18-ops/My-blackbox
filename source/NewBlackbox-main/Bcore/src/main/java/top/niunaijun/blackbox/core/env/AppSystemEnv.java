@@ -53,6 +53,27 @@ public class AppSystemEnv {
         }
     }
 
+    /**
+     * Compares encoded signer certificates as exact, order-independent sets.
+     * A partial overlap is not a signature match.
+     */
+    public static boolean areSigningCertificateSetsEqual(byte[][] first, byte[][] second) {
+        if (first == null || second == null || first.length == 0 || first.length != second.length) return false;
+        boolean[] matched = new boolean[second.length];
+        for (byte[] left : first) {
+            if (left == null) return false;
+            boolean found = false;
+            for (int i = 0; i < second.length; i++) {
+                if (!matched[i] && second[i] != null && java.security.MessageDigest.isEqual(left, second[i])) {
+                    matched[i] = true;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
     public static boolean isOpenPackage(String packageName) {
         // Core Google package IDs must never be exposed through the host PackageManager
         // while strict isolation is enabled, even if a package is also in an allowlist.

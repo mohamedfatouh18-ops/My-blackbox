@@ -85,6 +85,28 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
     }
 
+    public String registerGuestPermissionRequest(IBinder activityToken, String resultWho,
+                                                  int requestCode, String[] permissionNames) {
+        try {
+            IBActivityManagerService service = getService();
+            return service != null ? service.registerGuestPermissionRequest(
+                    activityToken, resultWho, requestCode, permissionNames) : null;
+        } catch (RemoteException error) {
+            Slog.e(TAG, "registerGuestPermissionRequest failed", error);
+            return null;
+        }
+    }
+
+    public boolean completeGuestPermissionRequest(String requestId, int[] grantResults) {
+        try {
+            IBActivityManagerService service = getService();
+            return service != null && service.completeGuestPermissionRequest(requestId, grantResults);
+        } catch (RemoteException error) {
+            Slog.e(TAG, "completeGuestPermissionRequest failed", error);
+            return false;
+        }
+    }
+
     public int startActivity(Intent intent, int userId) {
         int retryCount = 0;
         final int maxRetries = 3;

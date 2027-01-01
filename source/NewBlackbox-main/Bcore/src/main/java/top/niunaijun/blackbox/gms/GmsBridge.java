@@ -233,16 +233,18 @@ public final class GmsBridge {
             }
         }
         if (ctx != null) {
-            try {
-                Context gmsCtx = ctx.createPackageContext(GMS_PACKAGE,
-                        Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
-                if (gmsCtx != null && gmsCtx.getClassLoader() != null) {
-                    return gmsCtx.getClassLoader();
+            if (!top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                try {
+                    Context gmsCtx = ctx.createPackageContext(GMS_PACKAGE,
+                            Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
+                    if (gmsCtx != null && gmsCtx.getClassLoader() != null) {
+                        return gmsCtx.getClassLoader();
+                    }
+                } catch (Throwable ignored) {
                 }
-            } catch (Throwable ignored) {
-            }
-            if (ctx.getClassLoader() != null) {
-                return ctx.getClassLoader();
+                if (ctx.getClassLoader() != null) {
+                    return ctx.getClassLoader();
+                }
             }
         }
         return GmsBridge.class.getClassLoader();
@@ -266,16 +268,19 @@ public final class GmsBridge {
             }
         } catch (Throwable ignored) {
         }
-        try {
-            Context ctx = BlackBoxCore.getContext();
-            if (ctx != null) {
-                PackageInfo hostPi = ctx.getPackageManager().getPackageInfo(packageName, flags);
-                Signature[] sigs = extractSignatures(hostPi);
-                if (sigs != null && sigs.length > 0) {
-                    return sigs;
+        // In strict mode, guest signature queries must never fall back to host packages.
+        if (!top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+            try {
+                Context ctx = BlackBoxCore.getContext();
+                if (ctx != null) {
+                    PackageInfo hostPi = ctx.getPackageManager().getPackageInfo(packageName, flags);
+                    Signature[] sigs = extractSignatures(hostPi);
+                    if (sigs != null && sigs.length > 0) {
+                        return sigs;
+                    }
                 }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
         }
         return null;
     }

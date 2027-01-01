@@ -77,8 +77,8 @@ public class AppSystemEnv {
      * Blocks content-provider authority lookups that would otherwise fall back to
      * a Google package installed only on the host device.
      */
-    public static boolean shouldBlockHostGoogleProviderFallback(String authority, int userId) {
-        if (!VirtualizationPolicy.isStrictIsolationEnabled() || authority == null) {
+    public static boolean isGoogleProviderAuthority(String authority) {
+        if (authority == null || authority.isEmpty()) {
             return false;
         }
         String[] prefixes = {
@@ -88,12 +88,34 @@ public class AppSystemEnv {
                 "com.android.vending"
         };
         for (String packageName : prefixes) {
-            if ((authority.equals(packageName) || authority.startsWith(packageName + "."))
-                    && !isVirtualGooglePackageInstalled(packageName, userId)) {
+            if (authority.equals(packageName) || authority.startsWith(packageName + ".")) {
                 return true;
             }
         }
         return false;
+    }
+
+    public static boolean shouldBlockHostGoogleProviderFallback(String authority, int userId) {
+        return VirtualizationPolicy.isStrictIsolationEnabled()
+                && isGoogleProviderAuthority(authority)
+                && !isVirtualGooglePackageInstalled(providerPackageForAuthority(authority), userId);
+    }
+
+    private static String providerPackageForAuthority(String authority) {
+        if (authority == null) {
+            return null;
+        }
+        if (authority.equals("com.android.vending") || authority.startsWith("com.android.vending.")) {
+            return "com.android.vending";
+        }
+        if (authority.equals("com.google.android.gsf.login")
+                || authority.startsWith("com.google.android.gsf.login.")) {
+            return "com.google.android.gsf.login";
+        }
+        if (authority.equals("com.google.android.gsf") || authority.startsWith("com.google.android.gsf.")) {
+            return "com.google.android.gsf";
+        }
+        return "com.google.android.gms";
     }
 
     public static boolean isOpenPackage(ComponentName componentName) {

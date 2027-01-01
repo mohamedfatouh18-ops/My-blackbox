@@ -43,3 +43,21 @@ The app currently compares the APK signer certificate fingerprint to this pinned
 3. Verify guest package metadata, component/provider resolution, permissions and service startup independently; package presence alone is not runtime success.
 4. Design a narrowly allowlisted guest-only signature-spoofing contract after mapping all signature observation APIs and signing-lineage behavior. Never modify host PackageManager results.
 5. Test microG self-check, account registration, token callbacks, GSF, FCM delivery and location independently on the target EMUI build.
+
+## Package-manager compatibility audit (2027-01-01)
+
+A source review of the virtual package manager found the following items that must be resolved before claiming microG compatibility:
+
+- `PackageManagerCompat.generatePackageInfo()` currently sets every entry in `requestedPermissionsFlags` to `REQUESTED_PERMISSION_GRANTED` when `GET_PERMISSIONS` is requested. This is not a reliable representation of guest runtime permission state. The runtime permission check path is separately virtualized in `BPackageManagerService.checkVirtualPermission()`, so package metadata and runtime checks can disagree. This must be corrected using the guest user's permission state and Android's permission protection levels; do not grant host permissions as a workaround.
+- On Android 10, the `GET_SIGNING_CERTIFICATES` branch constructs `PackageParser.SigningDetails` with a single hard-coded scheme value and only the current guest signer array. It does not demonstrate support for signing certificate history / rotation. microG's current signer can be exposed, but signing lineage must not be claimed until explicitly represented and tested.
+- `IBPackageManagerService` exposes package and component/provider resolution APIs but no virtual `checkSignatures` operation. The absence of this AIDL method alone does not prove every call fails (some calls may be intercepted elsewhere), so the next audit must trace all PackageManager calls made by guest apps and their hook/interceptor coverage before adding a narrowly scoped implementation.
+- The install path parses the selected APK into the virtual package database and rebuilds component resolver entries. This supports virtual package discovery, but it does not by itself establish that all microG services, providers, receivers, foreground-service behavior, permissions, or Binder interactions work at runtime.
+
+### Required remediation before runtime claims
+
+1. Trace guest permission queries and update `requestedPermissionsFlags` so they reflect virtual grants for the requested user, including normal versus dangerous permissions. Add tests for granted and denied cases.
+2. Trace `getPackageInfo`, `getSigningInfo`, `hasSigningCertificate`, `checkSignatures`, and package-visibility call sites through the guest PackageManager proxy and Binder hooks. Record which calls are guest-scoped and which still reach the host.
+3. Represent signing history only if the parser and persisted package model retain verified lineage data. Otherwise expose only the current signer and return conservative results for history-dependent queries.
+4. Add tests for providers, services, receivers, process restart and update persistence before testing microG self-check on a physical Android 10 device.
+
+No runtime behavior or physical-device test is claimed by this audit. The findings are source-level observations only.

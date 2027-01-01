@@ -36,3 +36,26 @@ Do not replace the current permissive defaults with a blanket `MODE_IGNORED` ret
 ## Verification status
 
 Source inspection only. No AppOps behavior has been changed by this audit. No APK build, automated test run, or Huawei-device test is claimed.
+
+## Android 10 AIDL contract cross-check
+
+The Android 10 `IAppOpsService.aidl` contract was checked against AOSP's `android10-release` branch. The service methods relevant to this proxy include:
+
+| Binder method | Return | Policy implication |
+| --- | --- | --- |
+| `checkOperation(int code, int uid, String packageName)` | int mode | Never return allowed without policy evaluation. |
+| `noteOperation(int code, int uid, String packageName)` | int mode | A note is an actual access decision and must not be fabricated. |
+| `startOperation(IBinder token, int code, int uid, String packageName, boolean startIfModeDefault)` | int mode | Preserve token and start/finish lifecycle. |
+| `finishOperation(IBinder token, int code, int uid, String packageName)` | void | Must preserve matching token/op/uid/package arguments. |
+| `noteProxyOperation(int code, int proxyUid, String proxyPackageName, int callingUid, String callingPackageName)` | int mode | Both proxy and proxied identities matter; do not flatten to one package. |
+| `checkPackage(int uid, String packageName)` | int | This is not a void method; preserve the service's validation contract. |
+| `permissionToOpCode(String permission)` | int | Useful for permission-to-op lookup, but does not provide a general reverse mapping from op to permission. |
+| `checkAudioOperation(int code, int usage, int uid, String packageName)` | int mode | Audio operation also depends on usage. |
+| `isOperationActive(int code, int uid, String packageName)` | boolean | Must not be answered as true by a generic permissive fallback. |
+| `checkOperationRaw(int code, int uid, String packageName)` | int mode | Raw mode is distinct from foreground-aware effective checks. |
+
+Important correction to the earlier generic review: Android 10's Binder interface declares `checkPackage` as returning an integer, not void. The proxy's current explicit hook returns `MODE_ALLOWED`, which still bypasses package/UID validation, but the return type itself is compatible.
+
+Also, the AIDL method is named `startOperation`, while the explicit proxy annotation is `startOp`. The generic `invoke` prefix branch catches `startOperation` before normal dispatch, so the explicit `StartOp` hook should not be treated as proof that the Binder method is correctly hooked. Similar public AppOpsManager wrapper names and Binder service names must be audited separately.
+
+Source used for this cross-check: AOSP `platform_frameworks_base/android10-release/core/java/com/android/internal/app/IAppOpsService.aidl`. This is a source-contract comparison, not a claim that every vendor ROM exposes identical hidden-service behavior.

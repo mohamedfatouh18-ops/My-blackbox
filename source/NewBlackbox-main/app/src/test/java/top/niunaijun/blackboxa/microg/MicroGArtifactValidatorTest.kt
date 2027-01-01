@@ -25,11 +25,13 @@ class MicroGArtifactValidatorTest {
         assertEquals(MicroGArtifactValidator.Failure.PACKAGE_NOT_ALLOWED, result.failure)
     }
 
-    @Test fun rejectsUnsupportedSdk() {
-        val result = MicroGArtifactValidator.validate(MicroGArtifactValidator.Role.GMS_CORE,
-            "com.google.android.gms", 30, 29, listOf(certificate), setOf(fingerprint))
-        assertFalse(result.accepted)
-        assertEquals(MicroGArtifactValidator.Failure.MIN_SDK_UNSUPPORTED, result.failure)
+    @Test fun rejectsUnsupportedOrUnknownSdk() {
+        listOf(30, 0, -1).forEach { minSdk ->
+            val result = MicroGArtifactValidator.validate(MicroGArtifactValidator.Role.GMS_CORE,
+                "com.google.android.gms", minSdk, 29, listOf(certificate), setOf(fingerprint))
+            assertFalse(result.accepted)
+            assertEquals(MicroGArtifactValidator.Failure.MIN_SDK_UNSUPPORTED, result.failure)
+        }
     }
 
     @Test fun rejectsUnknownSignerAndMissingTrustAnchor() {

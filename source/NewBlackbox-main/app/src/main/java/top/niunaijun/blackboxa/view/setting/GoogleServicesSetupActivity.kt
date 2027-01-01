@@ -11,6 +11,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import top.niunaijun.blackboxa.R
 import top.niunaijun.blackbox.BlackBoxCore
 import java.io.File
 import java.io.FileOutputStream

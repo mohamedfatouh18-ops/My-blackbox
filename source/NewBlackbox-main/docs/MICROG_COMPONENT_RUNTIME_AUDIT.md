@@ -124,3 +124,47 @@ for receiver permission/exported semantics, ordered broadcasts, and cleanup.
 - Validation still required: unit tests for timeout/finish races and
   multi-user receiver delivery, followed by device testing on Android 10 /
   EMUI 12.
+
+
+## Static manifest receiver virtual-user routing (follow-up review)
+
+This section records a source-review finding; it is not a device-test result.
+
+### Confirmed source behavior
+
+- `BPackageSettings` stores installed state per virtual user, and
+  `BPackageManagerService.installPackageAsUserLocked` calls
+  `onPackageInstalled(packageName, userId)` after installing for one user.
+- `BroadcastManager.onPackageInstalled` removes the existing host registrations
+  for the package and registers the manifest receivers again. Its registry is
+  keyed only by package name, not by virtual user ID.
+- The manifest receiver registration uses a host-context `ProxyBroadcastReceiver`
+  and does not attach a virtual user ID to that host registration.
+- `ProxyBroadcastReceiver.onReceive` unwraps a `ProxyBroadcastRecord`; when the
+  incoming host intent has no BlackBox proxy extras, `ProxyBroadcastRecord.create`
+  defaults `mUserId` to 0. It then schedules the guest receiver using that ID.
+- Consequently, the current static manifest-receiver bridge has no demonstrated
+  way to select the virtual user that owns a package installation. A host broadcast
+  can be routed as virtual user 0 even when the package is installed in another
+  virtual user. Installing the same package for another user also replaces the
+  package-wide host receiver registrations rather than creating a per-user route.
+
+### Scope and next implementation requirement
+
+This is a concrete user-routing isolation gap in the static receiver bridge, not
+proof that every broadcast leaks data across users. Before changing registration,
+define the intended policy for broadcasts that target one user, all users, or
+system-wide actions. Then make the host receiver registration independent of
+per-user delivery: resolve eligible virtual users through the package manager and
+dispatch only to installed users whose receiver filters match, while preserving
+Android 10 behavior and avoiding duplicate delivery. Add tests for user 0 versus
+user 1, install order, uninstall of one user while another remains installed,
+and broadcasts with no matching virtual installation.
+
+Dynamic receiver registration is a separate path. The earlier observation that
+the dispatcher receiver is replaced with the delegate supports host
+unregistration matching the wrapped binder, but this still needs a lifecycle
+test. The permission argument is currently cleared before host registration;
+do not pass it through unchanged because the host permission check would evaluate
+the host process identity rather than the guest identity. A guest-aware sender
+permission gate remains a separate security requirement.

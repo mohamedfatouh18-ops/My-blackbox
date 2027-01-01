@@ -261,3 +261,12 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 
 
 - Added a unit test covering cancellation by exact opaque request ID, unknown-ID rejection, one-shot cancellation, and preservation of a second unrelated pending request.
+
+
+### Strict-isolation permission behavior and settings disclosure (2027-01-01)
+
+- Audited `IPackageManagerProxy.GetPackageInfo`, `checkPermission`, and `checkSelfPermission`. In strict mode, guest permission checks are delegated to `BPackageManagerService.checkVirtualPermission`, which requires the permission to be declared and, for dangerous permissions, explicitly present in the per-user virtual permission store.
+- Confirmed that strict isolation is intentionally opt-in: `VirtualizationPolicy.isStrictIsolationEnabled()` defaults to false when no saved preference exists. In compatibility mode, legacy audio/storage/media/notification permission paths may still report selected permissions as granted or use host-backed behavior. This is a compatibility fallback, not strong guest permission isolation.
+- The settings screen already contains the `strict_isolation` switch. Updated English and Arabic summaries to disclose the default compatibility behavior, the guest-scoped permission checks in strict mode, and the possibility of app/Google-feature regressions.
+- No default was silently changed: strict mode remains opt-in pending Android 10 / EMUI device regression tests. Users who enable it should close and reopen virtual apps; this setting does not grant Android host permissions.
+- Remaining verification: inspect every permission-related Binder hook and storage/audio path under both modes, add focused tests where feasible, then run CI and test on the target device.

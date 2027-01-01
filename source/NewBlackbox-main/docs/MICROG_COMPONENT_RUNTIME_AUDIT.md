@@ -58,3 +58,30 @@ This is meaningful infrastructure, but it is not proof that microG works end-to-
 - No physical-device test is claimed.
 - No upstream microG service feature is claimed as working.
 - No host Android service or permission is treated as a substitute for guest isolation.
+
+### Dynamic broadcast receivers (follow-up review)
+
+The Android 10 ActivityManager hook contains a `registerReceiver` path, and newer API paths include `registerReceiverWithFeature`.
+
+- Both registration hooks wrap the supplied `IIntentReceiver` with `InnerReceiverDelegate` and replace the dispatcher callback with the wrapper when the dispatcher reference is available.
+- `InnerReceiverDelegate.performReceive()` unwraps a `ProxyBroadcastRecord` when present and forwards the resulting intent to the original receiver Binder.
+- The `unregisterReceiver` hook currently delegates directly to the host ActivityManager. There is no explicit virtual-user ownership table or virtual unregister bookkeeping in this hook.
+- The registration hooks clear the receiver permission argument before calling the host method. This means the host-side permission argument is not preserved as supplied; whether equivalent permission enforcement occurs elsewhere must be verified before treating dynamic receiver permissions as isolated.
+- `InnerReceiverDelegate` stores delegates in a static map keyed by the original receiver Binder. The map is not synchronized in the inspected implementation, and the death-recipient removal is also performed without synchronization. This deserves concurrency and lifecycle tests.
+- The delegate's weak reference avoids strongly retaining the original receiver, but the static map entry is removed only on Binder death; unregister and garbage-collection behavior need explicit verification.
+- On Android 10, the legacy `registerReceiver` hook uses fixed argument positions (receiver index 2, permission index 4). This must be checked against the exact Android 10 framework method signature used by the target device.
+- The Android 12+ `registerReceiverWithFeature` hook uses API-dependent fixed indices and applies exported/not-exported flags only on Android U. Those newer branches do not establish correctness on Android 10.
+
+#### Dynamic receiver test gaps
+
+1. Register two receivers from two virtual users with identical filters; verify no cross-user delivery.
+2. Verify permission-protected dynamic broadcasts are denied correctly, including sender and receiver permission combinations.
+3. Unregister a receiver, then send matching broadcasts and verify no further callbacks.
+4. Unregister twice and verify framework-compatible behavior and no leaked delegate.
+5. Destroy the registering process and verify Binder-death cleanup, then register again.
+6. Exercise concurrent register/unregister/delivery to expose races in the static delegate map.
+7. Verify sticky broadcasts, ordered broadcasts, result data/code, and pending-result completion.
+8. Verify null receiver registrations (sticky query only) and package/feature attribution arguments on Android 10.
+9. Confirm that the permission argument being cleared does not weaken the guest app's intended security boundary.
+
+These are source-review findings and test requirements, not proof that dynamic receiver isolation is broken or working on-device.

@@ -11,6 +11,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import top.niunaijun.blackbox.core.env.BEnvironment;
 
@@ -26,6 +28,16 @@ public final class BVirtualPermissionStore {
     private static final int VERSION = 1;
     private static final int MAX_ENTRIES = 100000;
     private static final char SEPARATOR = '#';
+    // One in-process store instance per virtual user. Synchronization on an instance
+    // is only meaningful when every caller shares that instance; constructing a new
+    // store per operation allowed stale snapshots to overwrite concurrent grants.
+    private static final ConcurrentMap<Integer, BVirtualPermissionStore> STORES =
+            new ConcurrentHashMap<>();
+
+    public static BVirtualPermissionStore forUser(int userId) {
+        if (userId < 0) throw new IllegalArgumentException("userId must be non-negative");
+        return STORES.computeIfAbsent(userId, BVirtualPermissionStore::new);
+    }
 
     private final AtomicFile file;
     private final Set<String> grants = new HashSet<>();

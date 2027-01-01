@@ -91,6 +91,13 @@ final class GuestPermissionRequestStore {
      * Atomically consumes a request only when both process and activity identities match.
      * A mismatched caller cannot consume another guest's request.
      */
+    /** Host completion path: atomically consume by opaque ID after caller authorization. */
+    synchronized PendingRequest consumeForHost(String requestId) {
+        if (requestId == null) return null;
+        purgeExpiredLocked(SystemClock.elapsedRealtime());
+        return pending.remove(requestId);
+    }
+
     synchronized PendingRequest consume(String requestId, Object expectedOwnerProcess,
                                         IBinder expectedActivityToken) {
         if (requestId == null || expectedOwnerProcess == null || expectedActivityToken == null) {

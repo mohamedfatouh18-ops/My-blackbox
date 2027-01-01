@@ -99,11 +99,22 @@ public final class BVirtualPermissionStore {
         }
         ensureLoaded();
         if (!valid) return false;
+        // Preflight the complete decision before mutating the in-memory snapshot.
+        // Returning from inside the mutation loop could otherwise leave an unpersisted
+        // partial grant set visible to later checks in this process.
+        int newGrantCount = 0;
+        for (int i = 0; i < permissionNames.length; i++) {
+            if (grantResults[i] == 0
+                    && !grants.contains(key(packageName, permissionNames[i]))) {
+                newGrantCount++;
+            }
+        }
+        if ((long) grants.size() + newGrantCount > MAX_ENTRIES) return false;
+
         Set<String> before = new HashSet<>(grants);
         for (int i = 0; i < permissionNames.length; i++) {
             String entry = key(packageName, permissionNames[i]);
             if (grantResults[i] == 0) {
-                if (!grants.contains(entry) && grants.size() >= MAX_ENTRIES) return false;
                 grants.add(entry);
             } else {
                 grants.remove(entry);

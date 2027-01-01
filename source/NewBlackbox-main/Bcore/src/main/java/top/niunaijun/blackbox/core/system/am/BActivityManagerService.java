@@ -215,7 +215,8 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         }
 
         ProcessRecord owner = (ProcessRecord) request.ownerProcess;
-        if (owner == null || owner.bActivityThread == null || owner.pid <= 0) {
+        if (owner == null || owner.bActivityThread == null || owner.pid <= 0
+                || BProcessManagerService.get().findProcessByPid(owner.pid) != owner) {
             return false;
         }
         UserSpace ownerSpace = getOrCreateSpaceLocked(request.userId);

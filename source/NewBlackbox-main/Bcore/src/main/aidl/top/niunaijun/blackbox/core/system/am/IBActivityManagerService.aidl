@@ -46,6 +46,8 @@ interface IBActivityManagerService {
     void onActivityDestroyed(IBinder token);
     void onFinishActivity(IBinder token);
 
+    String registerGuestPermissionRequest(IBinder activityToken, String resultWho, int requestCode, in String[] permissionNames);
+
     RunningAppProcessInfo getRunningAppProcesses(String callerPackage, int userId);
     RunningServiceInfo getRunningServices(String callerPackage, int userId);
 

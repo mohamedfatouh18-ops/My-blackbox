@@ -99,7 +99,7 @@ It returns a guest identity only when:
 - a non-null `AppConfig` with process token is available;
 - package and process names are non-empty and the process name is package-scoped;
 - the package is installed for the configured virtual user;
-- the configured UID matches the virtual UID reconstructed from the package's virtual appId and userId;
+- the configured **virtual UID** (`AppConfig.buid`) matches the virtual UID reconstructed from the package's virtual appId and userId; `AppConfig.uid` is the real host process UID and must not be compared to the virtual UID;
 - optional package/UID arguments supplied by the intercepted method match that configured identity.
 
 It returns null on missing or inconsistent data and deliberately does not treat `isThreadInit()`, a package string, or the default user ID as sufficient proof.
@@ -111,3 +111,18 @@ This helper validates the current BlackBox guest-process configuration. It does 
 ### Verification
 
 The source file was committed and the commit was fetched back from GitHub. No workflow runs were returned. Compilation, unit tests, APK packaging, and Huawei-device execution remain unverified.
+
+
+## UID namespace correction (verified against process creation)
+
+A follow-up source trace found and corrected an important mismatch in the first resolver implementation:
+
+- `BProcessManagerService` creates each guest `ProcessRecord` with `app.uid = Process.myUid()`, which is the real host Linux UID of the shared BlackBox process.
+- The same record sets `app.buid` to `BUserHandle.getUid(userId, virtualAppId)`, the virtual guest UID.
+- `ProcessRecord.getClientConfig()` copies these separately into `AppConfig.uid` and `AppConfig.buid`.
+
+Therefore comparing `AppConfig.uid` to the virtual package-manager UID would reject valid guest processes. `GuestProcessIdentity` now validates `AppConfig.buid` against the reconstructed virtual UID and retains `AppConfig.uid` only as a required non-negative host-UID field. The optional `requestedUid` argument remains suitable only for callers whose API contract is known to supply the virtual UID; it must not be populated blindly from an AppOps argument.
+
+### Verification boundary
+
+The source trace and correction are committed. No compile, automated test, APK build, or device execution has yet been performed. This correction fixes the UID namespace comparison; it does not make the resolver an OS security boundary or justify wiring it into AppOps without method-specific contract tests.

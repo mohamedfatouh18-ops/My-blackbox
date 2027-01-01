@@ -217,7 +217,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 }
                 return PackageManager.SIGNATURE_NO_MATCH;
             }
-            if (strict && (firstVirtual || secondVirtual
+            if (strict && (isGuestInitiatedCall() || firstVirtual || secondVirtual
                     || AppSystemEnv.isGooglePackage(first) || AppSystemEnv.isGooglePackage(second))) {
                 return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
             }

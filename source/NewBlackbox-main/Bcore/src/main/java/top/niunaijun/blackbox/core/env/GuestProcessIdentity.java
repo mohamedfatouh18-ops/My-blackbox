@@ -38,7 +38,7 @@ public final class GuestProcessIdentity {
         if (config == null || config.token == null
                 || TextUtils.isEmpty(config.packageName)
                 || TextUtils.isEmpty(config.processName)
-                || config.userId < 0 || config.uid < 0) {
+                || config.userId < 0 || config.buid < 0 || config.uid < 0) {
             return null;
         }
 
@@ -63,7 +63,10 @@ public final class GuestProcessIdentity {
             if (appId < 0) return null;
 
             int expectedUid = BUserHandle.getUid(config.userId, appId);
-            if (config.uid != expectedUid) return null;
+            // ProcessRecord.uid is the real host Linux UID (Process.myUid()),
+            // while AppConfig.buid is BlackBox's virtual UID for this guest.
+            // Never compare config.uid with the virtual package-manager UID.
+            if (config.buid != expectedUid) return null;
             if (requestedUid != null && requestedUid.intValue() != expectedUid) {
                 return null;
             }

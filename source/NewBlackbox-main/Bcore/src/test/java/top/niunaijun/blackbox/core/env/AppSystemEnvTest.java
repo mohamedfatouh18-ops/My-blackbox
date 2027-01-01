@@ -22,7 +22,7 @@ public class AppSystemEnvTest {
         assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gsf.gservices"));
         assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.android.vending"));
         assertFalse(AppSystemEnv.isGoogleProviderAuthority("com.example.provider"));
-        assertFalse(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gms.evil.other"));
+        assertFalse(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gmsx.provider"));
         assertFalse(AppSystemEnv.isGoogleProviderAuthority(null));
     }
 

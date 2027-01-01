@@ -86,7 +86,9 @@ public class BUserManagerService extends IBUserManagerService.Stub implements IS
                         .forUser(userId).clearUser()) {
                     throw new RemoteException("Unable to securely delete virtual permission state");
                 }
-                BPackageManagerService.get().deleteUser(userId);
+                if (!BPackageManagerService.get().deleteUserSafely(userId)) {
+                    throw new RemoteException("Unable to remove all virtual packages for user");
+                }
 
                 mUsers.remove(userId);
                 saveUserInfoLocked();

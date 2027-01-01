@@ -163,6 +163,33 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
+    public String registerGuestPermissionRequest(IBinder activityToken, String resultWho,
+                                                 int requestCode, String[] permissionNames) {
+        int callingPid = Binder.getCallingPid();
+        ProcessRecord process = BProcessManagerService.get().findProcessByPid(callingPid);
+        if (process == null || process.pid != callingPid || process.info == null
+                || process.info.packageName == null || activityToken == null) {
+            return null;
+        }
+
+        String packageName = process.info.packageName;
+        if (!mPms.areDeclaredGrantableRuntimePermissions(packageName, permissionNames,
+                process.userId)) {
+            return null;
+        }
+
+        UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
+        synchronized (userSpace.mStack) {
+            if (!userSpace.mStack.isLiveActivityOwnedBy(process.userId, activityToken,
+                    process, packageName)) {
+                return null;
+            }
+            return userSpace.mGuestPermissionRequests.register(process, activityToken,
+                    process.userId, packageName, resultWho, requestCode, permissionNames);
+        }
+    }
+
+    @Override
     public RunningAppProcessInfo getRunningAppProcesses(String callerPackage, int userId) throws RemoteException {
         ActivityManager manager = (ActivityManager)
                 BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);

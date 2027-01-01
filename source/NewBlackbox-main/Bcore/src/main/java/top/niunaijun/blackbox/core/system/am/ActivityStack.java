@@ -507,6 +507,24 @@ public class ActivityStack {
         return record;
     }
 
+    /**
+     * Validates that an activity token is live and owned by the authenticated guest process.
+     * Caller must hold this ActivityStack monitor, matching lifecycle mutation locking.
+     */
+    public boolean isLiveActivityOwnedBy(int userId, IBinder token,
+                                         ProcessRecord ownerProcess, String packageName) {
+        if (token == null || ownerProcess == null || packageName == null) return false;
+        ActivityRecord record = findActivityRecordByToken(userId, token);
+        return record != null
+                && !record.finished
+                && record.userId == userId
+                && record.processRecord == ownerProcess
+                && record.info != null
+                && packageName.equals(record.info.packageName)
+                && record.task != null
+                && record.task.activities.contains(record);
+    }
+
     private TaskRecord findTaskRecordByTaskAffinityLocked(int userId, String taskAffinity) {
         synchronized (mTasks) {
             for (TaskRecord next : mTasks.values()) {

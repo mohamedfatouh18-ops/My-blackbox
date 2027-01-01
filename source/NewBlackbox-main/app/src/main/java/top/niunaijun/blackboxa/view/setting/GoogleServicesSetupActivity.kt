@@ -1,6 +1,5 @@
 package top.niunaijun.blackboxa.view.setting
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -11,33 +10,33 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import top.niunaijun.blackboxa.R
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackbox.fake.frameworks.BPackageManager
+import top.niunaijun.blackboxa.R
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Imports user-supplied Google APKs into the virtual user in dependency order.
- * Google binaries are deliberately not bundled or downloaded by this project.
+ * Installs user-selected Google component APKs into virtual user 0.
+ * Multiple APKs can be selected together; they are validated and installed
+ * in dependency order. Proprietary Google APKs are never bundled or fetched.
  */
 class GoogleServicesSetupActivity : AppCompatActivity() {
-    private data class Component(val label: String, val packageName: String)
+    private data class Component(val label: String, val packageName: String, val order: Int)
     private val components = listOf(
-        Component("Google Account Manager", "com.google.android.gsf.login"),
-        Component("Google Services Framework", "com.google.android.gsf"),
-        Component("Google Play services", "com.google.android.gms"),
-        Component("Google Play Store", "com.android.vending")
+        Component("Google Account Manager", "com.google.android.gsf.login", 0),
+        Component("Google Services Framework", "com.google.android.gsf", 1),
+        Component("Google Play services", "com.google.android.gms", 2),
+        Component("Google Play Store", "com.android.vending", 3)
     )
-    private var index = 0
     private var busy = false
     private lateinit var status: TextView
     private lateinit var choose: Button
     private lateinit var diagnostics: TextView
     private val main = Handler(Looper.getMainLooper())
 
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && !busy) importApk(uri)
+    private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty() && !busy) importApks(uris)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,8 +47,14 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
             setPadding(24, 24, 24, 24)
         }
         status = TextView(this).apply { textSize = 16f }
-        choose = Button(this).apply { text = getString(R.string.google_choose_apk) ; setOnClickListener { chooseNext() } }
-        val diagnose = Button(this).apply { text = getString(R.string.google_run_diagnostics); setOnClickListener { runDiagnostics() } }
+        choose = Button(this).apply {
+            text = getString(R.string.google_choose_all_apks)
+            setOnClickListener { chooseApks() }
+        }
+        val diagnose = Button(this).apply {
+            text = getString(R.string.google_run_diagnostics)
+            setOnClickListener { runDiagnostics() }
+        }
         diagnostics = TextView(this).apply { textSize = 14f }
         val note = TextView(this).apply {
             text = getString(R.string.google_note)
@@ -61,19 +66,98 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
         root.addView(diagnostics)
         root.addView(note)
         setContentView(ScrollView(this).apply { addView(root) })
-        advancePastInstalled()
         render()
         diagnostics.text = getString(R.string.google_diagnostics_hint)
     }
 
-    private fun advancePastInstalled() {
-        try {
-            while (index < components.size && BPackageManager.get().isInstalled(components[index].packageName, 0)) {
-                index++
-            }
-        } catch (_: Throwable) {
-            // Keep the current step visible; the diagnostics action reports PM failures.
+    private fun render() {
+        val missing = missingComponents()
+        status.text = if (missing.isEmpty()) {
+            getString(R.string.google_all_accepted)
+        } else {
+            getString(R.string.google_missing_count, missing.size) + "\n" +
+                missing.joinToString("\n") { "• ${it.label} — ${it.packageName}" }
         }
+        choose.isEnabled = !busy
+        choose.text = if (busy) getString(R.string.google_installing_batch)
+            else getString(R.string.google_choose_all_apks)
+    }
+
+    private fun missingComponents(): List<Component> {
+        return try {
+            components.filterNot { BPackageManager.get().isInstalled(it.packageName, 0) }
+        } catch (_: Throwable) {
+            components
+        }
+    }
+
+    private fun chooseApks() {
+        if (busy) return
+        picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+    }
+
+    private fun importApks(uris: List<Uri>) {
+        busy = true
+        render()
+        status.text = getString(R.string.google_batch_validating, uris.size)
+        Thread {
+            val staged = ArrayList<Pair<Component, File>>()
+            try {
+                val expectedByPackage = components.associateBy { it.packageName }
+                for (uri in uris) {
+                    val apkFile = File.createTempFile("gms-import-", ".apk", cacheDir)
+                    try {
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { getString(R.string.google_cannot_read_apk) }
+                            FileOutputStream(apkFile).use { output -> input.copyTo(output) }
+                        }
+                        val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+                            ?: throw IllegalArgumentException(getString(R.string.google_invalid_apk))
+                        val component = expectedByPackage[info.packageName]
+                            ?: throw IllegalArgumentException(getString(R.string.google_unexpected_package, info.packageName))
+                        val minSdk = info.applicationInfo?.minSdkVersion ?: 1
+                        require(minSdk <= android.os.Build.VERSION.SDK_INT) {
+                            getString(R.string.google_sdk_error, minSdk, android.os.Build.VERSION.SDK_INT)
+                        }
+                        require(staged.none { it.first.packageName == component.packageName }) {
+                            getString(R.string.google_duplicate_package, component.packageName)
+                        }
+                        staged.add(component to apkFile)
+                    } catch (e: Exception) {
+                        apkFile.delete()
+                        throw e
+                    }
+                }
+
+                val sorted = staged.sortedBy { it.first.order }
+                var installed = 0
+                for ((component, apkFile) in sorted) {
+                    val result = BlackBoxCore.get().installPackageAsUser(Uri.fromFile(apkFile), 0)
+                    if (!result.success) {
+                        throw IllegalStateException(
+                            getString(R.string.google_batch_failed, component.label, result.msg ?: "unknown")
+                        )
+                    }
+                    installed++
+                }
+                val remaining = missingComponents()
+                main.post {
+                    busy = false
+                    render()
+                    status.text = getString(R.string.google_batch_success, installed, remaining.size) +
+                        if (remaining.isEmpty()) "\n" + getString(R.string.google_all_accepted)
+                        else "\n" + getString(R.string.google_batch_incomplete)
+                }
+            } catch (e: Exception) {
+                main.post {
+                    busy = false
+                    render()
+                    status.text = getString(R.string.google_install_error, e.message)
+                }
+            } finally {
+                staged.forEach { it.second.delete() }
+            }
+        }.start()
     }
 
     private fun runDiagnostics() {
@@ -83,10 +167,13 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
             var pmAvailable = false
             try {
                 val pm = BPackageManager.get()
-                pm.resetTransactionThrottler()
                 for (component in components) {
                     val installed = pm.isInstalled(component.packageName, 0)
-                    val info = if (installed) pm.getPackageInfo(component.packageName, android.content.pm.PackageManager.GET_SIGNATURES, 0) else null
+                    val info = if (installed) pm.getPackageInfo(
+                        component.packageName,
+                        android.content.pm.PackageManager.GET_SIGNATURES,
+                        0
+                    ) else null
                     val signatureCount = info?.signatures?.size ?: 0
                     lines.add((if (installed) "✓ " else "✗ ") + component.label + " — " +
                         (if (installed) getString(R.string.google_diag_installed) else getString(R.string.google_diag_missing)) +
@@ -96,69 +183,12 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
             } catch (e: Throwable) {
                 lines.add(getString(R.string.google_diag_pm_error, e.javaClass.simpleName + ": " + (e.message ?: "")))
             }
-            val gmsInstalled = try { BPackageManager.get().isInstalled("com.google.android.gms", 0) } catch (_: Throwable) { false }
-            lines.add(getString(R.string.google_diag_pm_status, if (pmAvailable) getString(R.string.google_diag_available) else getString(R.string.google_diag_unavailable)))
-            lines.add(getString(R.string.google_diag_bridge, if (gmsInstalled) getString(R.string.google_diag_virtual_gms) else getString(R.string.google_diag_embedded_bridge)))
+            lines.add(getString(
+                R.string.google_diag_pm_status,
+                if (pmAvailable) getString(R.string.google_diag_available) else getString(R.string.google_diag_unavailable)
+            ))
             lines.add(getString(R.string.google_diag_warning))
             main.post { diagnostics.text = lines.joinToString("\n") }
-        }.start()
-    }
-
-    private fun render() {
-        status.text = if (index >= components.size) {
-            getString(R.string.google_all_accepted)
-        } else {
-            getString(R.string.google_step, index + 1, components.size, components[index].label) + "\n" + getString(R.string.google_expected_package, components[index].packageName)
-        }
-        choose.isEnabled = index < components.size && !busy
-        choose.text = if (index >= components.size) getString(R.string.done) else getString(R.string.google_choose_component_apk, components[index].label)
-    }
-
-    private fun chooseNext() {
-        if (index >= components.size || busy) return
-        picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
-    }
-
-    private fun importApk(uri: Uri) {
-        val expected = components[index]
-        busy = true
-        render()
-        status.text = getString(R.string.google_checking, expected.label)
-        Thread {
-            var temp: File? = null
-            try {
-                val apkFile = File.createTempFile("gms-import-", ".apk", cacheDir)
-                temp = apkFile
-                contentResolver.openInputStream(uri).use { input ->
-                    requireNotNull(input) { getString(R.string.google_cannot_read_apk) }
-                    FileOutputStream(apkFile).use { output -> input.copyTo(output) }
-                }
-                val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
-                    ?: throw IllegalArgumentException(getString(R.string.google_invalid_apk))
-                require(info.packageName == expected.packageName) {
-                    getString(R.string.google_wrong_apk, expected.packageName, info.packageName)
-                }
-                val minSdk = info.applicationInfo?.minSdkVersion ?: 1
-                require(minSdk <= android.os.Build.VERSION.SDK_INT) {
-                    getString(R.string.google_sdk_error, minSdk, android.os.Build.VERSION.SDK_INT)
-                }
-                val result = BlackBoxCore.get().installPackageAsUser(Uri.fromFile(apkFile), 0)
-                if (!result.success) throw IllegalStateException(result.msg ?: getString(R.string.google_virtual_install_failed))
-                main.post {
-                    index++
-                    advancePastInstalled()
-                    busy = false
-                    render()
-                }
-            } catch (e: Exception) {
-                main.post {
-                    busy = false
-                    status.text = getString(R.string.google_install_error, e.message)
-                    choose.isEnabled = true
-                }
-            } finally {
-                temp?.delete()
-            }
         }.start()
     }
 }

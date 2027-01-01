@@ -45,12 +45,17 @@ class GuestPermissionConsentActivity : Activity() {
             setTextIsSelectable(true)
             setPadding(40, 24, 40, 12)
         }
+        val selected = BooleanArray(permissionNames.size)
+        val labels = permissionNames.map { permissionLabel(it) }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("موافقة صلاحيات التطبيق")
-            .setView(body)
+            .setTitle("اختر الصلاحيات التي تسمح بها")
+            .setMessage(message)
+            .setMultiChoiceItems(labels, selected) { _, which, checked ->
+                selected[which] = checked
+            }
             .setCancelable(false)
-            .setPositiveButton("السماح") { _, _ -> completeDecision(true) }
-            .setNegativeButton("رفض") { _, _ -> completeDecision(false) }
+            .setPositiveButton("حفظ الاختيارات") { _, _ -> completeDecision(selected) }
+            .setNegativeButton("رفض الكل") { _, _ -> completeDecision(BooleanArray(permissionNames.size)) }
             .show()
     }
 
@@ -76,10 +81,15 @@ class GuestPermissionConsentActivity : Activity() {
     }
 
     private fun completeDecision(allow: Boolean) {
+        completeDecision(BooleanArray(permissionNames.size) { allow })
+    }
+
+    private fun completeDecision(allowed: BooleanArray) {
         if (completed) return
+        if (allowed.size != permissionNames.size) return
         completed = true
-        val results = IntArray(permissionNames.size) {
-            if (allow) android.content.pm.PackageManager.PERMISSION_GRANTED
+        val results = IntArray(permissionNames.size) { index ->
+            if (allowed[index]) android.content.pm.PackageManager.PERMISSION_GRANTED
             else android.content.pm.PackageManager.PERMISSION_DENIED
         }
         val delivered = runCatching {

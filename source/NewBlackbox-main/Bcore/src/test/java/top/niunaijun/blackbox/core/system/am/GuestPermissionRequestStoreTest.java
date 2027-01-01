@@ -79,7 +79,7 @@ public class GuestPermissionRequestStoreTest {
                 new String[]{"android.permission.CAMERA"});
 
         assertNotNull(id);
-        GuestPermissionRequestStore.PendingRequest completed = store.consumeForHost(id);
+        GuestPermissionRequestStore.PendingRequest completed = store.consumeForHost(id, 1);
         assertNotNull(completed);
         assertSame(owner, completed.ownerProcess);
         assertSame(token, completed.activityToken);

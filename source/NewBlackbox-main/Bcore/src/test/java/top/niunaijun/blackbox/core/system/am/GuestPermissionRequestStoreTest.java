@@ -83,7 +83,7 @@ public class GuestPermissionRequestStoreTest {
         assertNotNull(completed);
         assertSame(owner, completed.ownerProcess);
         assertSame(token, completed.activityToken);
-        assertNull(store.consumeForHost(id));
+        assertNull(store.consumeForHost(id, 1));
         assertEquals(0, store.size());
     }
 

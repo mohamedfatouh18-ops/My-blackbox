@@ -411,6 +411,40 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    @ProxyMethod("queryIntentActivities")
+    public static class QueryIntentActivities extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            String type = MethodParameterUtils.getFirstParam(args, String.class);
+            int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
+            int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
+                return ParceledListSliceCompat.create(new ArrayList<ResolveInfo>());
+            }
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentActivities(intent, flags, type, BActivityThread.getUserId());
+            return ParceledListSliceCompat.create(resolves);
+        }
+    }
+
+    @ProxyMethod("queryIntentServices")
+    public static class QueryIntentServices extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            String type = MethodParameterUtils.getFirstParam(args, String.class);
+            int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
+            int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
+                return ParceledListSliceCompat.create(new ArrayList<ResolveInfo>());
+            }
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentServices(intent, flags, type, BActivityThread.getUserId());
+            return ParceledListSliceCompat.create(resolves);
+        }
+    }
+
     @ProxyMethod("queryIntentReceivers")
     public static class QueryBroadcastReceivers extends MethodHook {
         @Override

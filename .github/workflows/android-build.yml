@@ -7,7 +7,7 @@ on:
       - 'source/NewBlackbox-main/**'
       - '.github/workflows/android-build.yml'
   pull_request:
-    branches: [main]
+    branches: [main, source-unzipped]
     paths:
       - 'source/NewBlackbox-main/**'
       - '.github/workflows/android-build.yml'

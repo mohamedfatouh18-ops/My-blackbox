@@ -1381,8 +1381,8 @@ public class BActivityThread extends IBActivityThread.Stub {
                     return;
                 }
                 Intent resultData = new Intent();
-                resultData.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names);
-                resultData.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results);
+                resultData.putExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES", names);
+                resultData.putExtra("android.content.pm.extra.REQUEST_PERMISSIONS_RESULTS", results);
                 Method dispatch = Activity.class.getDeclaredMethod("dispatchActivityResult",
                         String.class, int.class, int.class, Intent.class, String.class);
                 dispatch.setAccessible(true);

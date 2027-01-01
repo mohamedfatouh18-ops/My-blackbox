@@ -59,3 +59,31 @@ Important correction to the earlier generic review: Android 10's Binder interfac
 Also, the AIDL method is named `startOperation`, while the explicit proxy annotation is `startOp`. The generic `invoke` prefix branch catches `startOperation` before normal dispatch, so the explicit `StartOp` hook should not be treated as proof that the Binder method is correctly hooked. Similar public AppOpsManager wrapper names and Binder service names must be audited separately.
 
 Source used for this cross-check: AOSP `platform_frameworks_base/android10-release/core/java/com/android/internal/app/IAppOpsService.aidl`. This is a source-contract comparison, not a claim that every vendor ROM exposes identical hidden-service behavior.
+
+
+## Guest identity resolver feasibility (source inspection)
+
+The current branch exposes the following building blocks:
+
+- `BActivityThread.isThreadInit()` only proves that the singleton object exists. It is **not sufficient** to prove that a guest AppConfig has been installed.
+- `BActivityThread.getAppConfig()` returns the process AppConfig under `mConfigLock`; it is the stronger source for package, process, virtual user, Binder token, and virtual UID fields.
+- `BActivityThread.getUid()` returns `-1` when no AppConfig is present. `getUserId()` returns `0` in that case, so the default user value must never be used as evidence of guest identity.
+- `BActivityThread.getAppPackageName()` can fall back to the initial Application package when no AppConfig exists. That fallback can identify the host application and must not be accepted as a guest package.
+- `BPackageManagerService.isInstalled(packageName, userId)` checks virtual-user existence and the package's per-user installed flag. `getPackageInfo(packageName, flags, userId)` supplies the virtual package record.
+- `VirtualizationPolicy.isStrictIsolationEnabled()` is a host-private preference, defaults to false, and fails to false when host context/preferences cannot be read. It is a policy switch, not proof of caller identity.
+
+### Minimum identity predicate before an AppOps policy decision
+
+A future implementation should require all of the following before treating a call as a guest call:
+
+1. The current process has a non-null AppConfig; `isThreadInit()` alone is insufficient.
+2. AppConfig package name is non-empty and equals the virtual package selected for the operation after validating the caller-supplied package field (where the method has one).
+3. AppConfig userId is used as the virtual user, and the package is installed for that user in `BPackageManagerService`.
+4. The AppConfig process identity is consistent with the current process record/token where such a record is available. Do not infer identity from a package name or UID argument alone.
+5. The virtual UID/appId mapping is checked against the package manager's virtual record, not compared to the host Linux UID as if they were the same namespace.
+
+If any required identity fact is unavailable or inconsistent, the proxy must not silently classify the call as a verified guest. The host path must remain unchanged for genuinely non-guest processes. A null AppConfig inside a proxy process is an unresolved case requiring an explicit design decision, not permission to treat the process as either an ordinary host app or a guest.
+
+### Implementation decision
+
+No production AppOps code was changed in this step. The current public methods do not yet establish a complete, independently verified identity-to-AppOps operation mapping, and the available permission store only handles declared Android permissions and explicit dangerous-permission grants. A broad patch would risk either leaking host AppOps state or breaking legitimate guest operations. The next code change should first add and test a small identity resolver, then wire individual AppOps methods only after each method's identity and permission semantics are established.

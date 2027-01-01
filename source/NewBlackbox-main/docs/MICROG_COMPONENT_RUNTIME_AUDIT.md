@@ -317,3 +317,61 @@ package persistence, installer ordering, startup recovery, and broadcast
 registration; a partial one-file fix could make the inconsistent state worse.
 Add fault-injection tests at each executor and each persistence boundary before
 shipping such a change.
+
+
+## Install directory and package-settings persistence failure paths (2027-01-02)
+
+A follow-up inspection found a separate install-success reporting gap, independent
+of the uninstall journal issue:
+
+- `FileUtils.mkdirs(File)` returns `void` and ignores the boolean result of
+  `File.mkdirs()`. It also treats an already-existing path as success without
+  checking that it is a directory.
+- `CreateUserExecutor.exec()` calls this helper for the user's data, cache,
+  files, databases, and device-encrypted directories, then unconditionally
+  returns zero. A failed directory creation can therefore be reported as a
+  successful user-data setup.
+- `CreatePackageExecutor.exec()` similarly deletes the package app directory,
+  calls the unchecked helper for the app and native-library directories, and
+  unconditionally returns zero.
+- `BPackageInstallerService.installPackageAsUser()` stops only when an
+  executor returns non-zero. Consequently, these directory failures do not
+  stop the install sequence. Later copy operations may catch some failures,
+  but that is not a complete validation of every required directory (and
+  installs without stored APK copying may not exercise a write into the app
+  directory).
+- After the installer returns zero, `BPackageManagerService.installPackageAsUserLocked()`
+  sets the installed bit and calls `bPackageSettings.save()` without checking
+  its boolean result. It then updates component resolution, rescans package
+  settings, registers package callbacks, and returns a successful result.
+  `BPackageSettings.save()` itself uses `AtomicFile` and explicitly returns
+  false when the write fails.
+
+### Consequences
+
+The current path can report install success without proving that all required
+virtual data directories exist or that the installed-user state was durably
+committed. A failed package-settings write is particularly important because
+the subsequent `scanPackage()` reloads persisted settings from disk; it may
+load stale state or treat missing/corrupt package settings as a bad package.
+The returned install result is therefore not a reliable durability signal.
+
+### Required correction and tests
+
+- Replace or supplement the void mkdir helper with a checked directory
+  creation operation: success only if the target exists and is a directory
+  after creation. Treat a pre-existing regular file at a required directory
+  path as failure.
+- Make `CreateUserExecutor` and `CreatePackageExecutor` return failure when
+  any required directory cannot be established. Do not silently proceed after
+  failed cleanup of a directory whose contents must be recreated.
+- Check the result of `bPackageSettings.save()`. On failure, do not report
+  install success or call package-installed callbacks. Reconcile in-memory
+  package state and filesystem state explicitly; do not assume that merely
+  returning an error undoes earlier directory deletion or APK copying.
+- Add fault-injection tests for each required mkdir, a path occupied by a
+  regular file, app-directory cleanup failure, and AtomicFile write failure.
+  Assert both the returned InstallResult and the persisted package/user state.
+
+This is a source-level finding only. No fault-injection or Android device test
+has been run, and no code fix is included in this review.

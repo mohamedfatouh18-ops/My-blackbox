@@ -61,3 +61,11 @@ A source review of the virtual package manager found the following items that mu
 4. Add tests for providers, services, receivers, process restart and update persistence before testing microG self-check on a physical Android 10 device.
 
 No runtime behavior or physical-device test is claimed by this audit. The findings are source-level observations only.
+
+
+### Permission metadata follow-up (2027-01-01)
+
+- `PackageManagerCompat.generatePackageInfo()` no longer marks every requested permission as granted. It reports normal permissions as install-time granted, dangerous permissions from the per-virtual-user permission store, and unknown, signature, privileged or other unsupported protection levels as denied. This is a conservative metadata result; it does not grant any permission in the Android host.
+- The guest-facing `IPackageManagerProxy.GetPackageInfo` hook previously forced selected audio-related permission flags to granted after the virtual package manager had generated package metadata. That override is now limited to compatibility mode. Under strict isolation, those flags are left to the virtual permission result and cannot be upgraded by this legacy compatibility branch. The explicit bridge test-user permission override remains evaluated first.
+- The separate `checkPermission` / `checkSelfPermission` compatibility paths have not been changed by this follow-up. Their strict-isolation behavior remains based on the virtual permission service; their compatibility-mode legacy behavior still requires dedicated testing.
+- CI success validates compilation and the configured automated tests only. No physical-device permission prompt, audio capture, microG account flow, or Google service runtime behavior is claimed.

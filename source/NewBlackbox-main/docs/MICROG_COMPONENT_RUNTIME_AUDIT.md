@@ -168,3 +168,69 @@ test. The permission argument is currently cleared before host registration;
 do not pass it through unchanged because the host permission check would evaluate
 the host process identity rather than the guest identity. A guest-aware sender
 permission gate remains a separate security requirement.
+
+
+## Static manifest receiver routing: multi-user follow-up review (2027-01-02)
+
+This review is based on the current `fix/android10-webview-gms` source at
+`2b131edaf55a6d0ffdba1a7ef0431bd6107319dc`. It is not a device-test result.
+
+### Confirmed targeted guest-broadcast path
+
+- `IActivityManagerProxy.BroadcastIntent` calls
+  `BActivityManagerService.sendBroadcast(intent, resolvedType, userId)`.
+- When a shadow intent is returned, the hook calls
+  `ProxyBroadcastRecord.saveStub(proxyIntent, intent, BActivityThread.getUserId())`
+  before forwarding it to the host ActivityManager.
+- Therefore, guest-originated broadcasts carry their virtual user ID in the
+  proxy record. The per-user `ProxyBroadcastReceiver` checks that record and
+  only the receiver bound to the matching virtual user schedules guest delivery.
+- The earlier concern that these targeted guest broadcasts fan out to every
+  virtual user is not supported by this call path; the user ID is explicitly
+  saved by the hook.
+
+### Confirmed package registration lifecycle
+
+- Startup iterates each package setting's user IDs and registers only users
+  whose installed state is true.
+- A per-user install removes/rebuilds only that user's host registrations.
+- A per-user uninstall removes that user's registrations; when the package
+  record is removed, the remaining package registrations are also cleared.
+- The package setting stores user states separately. The package manager removes
+  the user state only after the package installer reports successful removal.
+- These source paths support per-user registration bookkeeping, but do not
+  establish correct runtime delivery on an Android 10 device.
+
+### Remaining duplicate-delivery risk
+
+- `BroadcastManager.registerPackage` currently registers one host
+  `ProxyBroadcastReceiver` for every manifest intent-filter entry.
+- Each proxy calls `scheduleBroadcastReceiver`, which queries all guest
+  receivers matching the incoming intent for that user, rather than restricting
+  delivery to the manifest receiver/filter that caused the host callback.
+- If multiple registered filters for the same package and user match one host
+  broadcast, multiple proxy callbacks can each schedule the same set of guest
+  receivers. This is a plausible duplicate-delivery path.
+- A time-window cache keyed only by intent is not a safe fix: it could suppress
+  two legitimate identical broadcasts sent close together.
+- Merging filters without preserving their data-matching semantics can also
+  broaden host-side matching. Any optimization must preserve guest package
+  manager resolution and avoid losing legitimate deliveries.
+
+### Required next implementation and tests
+
+1. Choose a registration design that yields one guest dispatch per intended
+   receiver per broadcast while preserving all manifest filter semantics.
+2. Add deterministic tests for overlapping filters, multiple receivers in one
+   package, and two virtual users with the same package installed.
+3. Verify targeted guest broadcasts reach only their encoded user, while
+   unwrapped system broadcasts reach only installed users with matching guest
+   receivers.
+4. Verify install/uninstall order and that uninstalling one user's copy leaves
+   another user's registrations intact.
+5. Run the tests and Android 10 instrumentation on-device before claiming the
+   duplicate-delivery risk is resolved.
+
+No code-level duplicate suppression is applied in this review because the
+available source does not yet provide a safe event identity that distinguishes
+duplicate proxy callbacks from two legitimate identical broadcasts.

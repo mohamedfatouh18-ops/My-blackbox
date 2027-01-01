@@ -128,8 +128,11 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
                 String packageName = (String) args[1];
                 int userId = top.niunaijun.blackbox.app.BActivityThread.getUserId();
                 if (BlackBoxCore.getBPackageManager().isInstalled(packageName, userId)) {
-                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
-                            .checkVirtualPermission(packageName, perm, userId);
+                    if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                        return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                                .checkVirtualPermission(packageName, perm, userId);
+                    }
+                    args[1] = BlackBoxCore.getHostPkg();
                 }
             }
             if (replacePkg) {

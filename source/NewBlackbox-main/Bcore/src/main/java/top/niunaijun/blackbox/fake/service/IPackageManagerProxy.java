@@ -196,14 +196,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                         || a.signatures.length == 0 || b.signatures.length == 0) {
                     return PackageManager.SIGNATURE_NO_MATCH;
                 }
-                for (android.content.pm.Signature left : a.signatures) {
-                    for (android.content.pm.Signature right : b.signatures) {
-                        if (left != null && left.equals(right)) {
-                            return PackageManager.SIGNATURE_MATCH;
-                        }
-                    }
+                byte[][] firstSigners = new byte[a.signatures.length][];
+                byte[][] secondSigners = new byte[b.signatures.length][];
+                for (int i = 0; i < a.signatures.length; i++) {
+                    firstSigners[i] = a.signatures[i] == null ? null : a.signatures[i].toByteArray();
                 }
-                return PackageManager.SIGNATURE_NO_MATCH;
+                for (int i = 0; i < b.signatures.length; i++) {
+                    secondSigners[i] = b.signatures[i] == null ? null : b.signatures[i].toByteArray();
+                }
+                return AppSystemEnv.areSigningCertificateSetsEqual(firstSigners, secondSigners)
+                        ? PackageManager.SIGNATURE_MATCH : PackageManager.SIGNATURE_NO_MATCH;
             }
             if (strict && (isGuestInitiatedCall() || firstVirtual || secondVirtual
                     || AppSystemEnv.isGooglePackage(first) || AppSystemEnv.isGooglePackage(second))) {

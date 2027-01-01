@@ -12,6 +12,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import top.niunaijun.blackboxa.microg.MicroGArtifactValidator
+import top.niunaijun.blackboxa.microg.MicroGTrustAnchors
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -79,7 +80,7 @@ class MicroGSetupActivity : AppCompatActivity() {
                             minSdkVersion = minSdk,
                             currentSdkVersion = Build.VERSION.SDK_INT,
                             signerCertificates = certificates,
-                            trustedSignerSha256 = emptySet()
+                            trustedSignerSha256 = MicroGTrustAnchors.trustedSignersFor(it)
                         )
                     }
                     output += buildString {
@@ -103,7 +104,8 @@ class MicroGSetupActivity : AppCompatActivity() {
                             MicroGArtifactValidator.Failure.SIGNER_NOT_TRUSTED -> "SIGNER_NOT_TRUSTED — بصمة التوقيع غير معتمدة؛ التثبيت مرفوض"
                             null -> "PACKAGE_NOT_ALLOWED — الحزمة ليست ضمن الأدوار المسموح بها"
                         })
-                        appendLine("التثبيت: مرفوض/غير متاح في هذه المرحلة")
+                        appendLine("مصدر الثقة: مستودع microG الرسمي في F-Droid فقط")
+                        appendLine("التثبيت: غير متاح حتى اكتمال مسار التثبيت الافتراضي")
                     }
                 } catch (error: Exception) {
                     output += "الملف " + (index + 1) + ": فشل الفحص — " + (error.message ?: error.javaClass.simpleName)

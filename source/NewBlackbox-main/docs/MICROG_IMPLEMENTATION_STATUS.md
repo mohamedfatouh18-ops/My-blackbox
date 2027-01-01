@@ -258,3 +258,6 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - The cancellation method rejects callers whose Binder UID is not the host UID. It does not expose package/user selection to the caller; the opaque ID is the only selector.
 - This change addresses the launch-failure leak only. Activity dismissal, process death, activity destruction and TTL cleanup remain handled by existing lifecycle cleanup paths.
 - AIDL generation, compile/unit tests, CI and EMUI runtime behavior must still be verified before this change is considered validated.
+
+
+- Added a unit test covering cancellation by exact opaque request ID, unknown-ID rejection, one-shot cancellation, and preservation of a second unrelated pending request.

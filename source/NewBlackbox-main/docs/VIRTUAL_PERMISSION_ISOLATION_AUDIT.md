@@ -25,19 +25,19 @@ In `IPackageManagerProxy`, strict mode now routes installed guest `checkPermissi
 
 The ActivityManager `checkPermission` hook now detects calls from an initialized guest process in strict mode and routes them through `BPackageManagerService.checkVirtualPermission` before the legacy special-case grants and host UID rewrite. This closes that specific alternate check path at source level. It does not virtualize all permission-related ActivityManager methods or prove that every caller is correctly identified.
 
-### 3. PermissionManager checks also use host identity
+### 4. PermissionManager checks also use host identity
 
 `IPermissionManagerProxy.CheckPermissionHook` now routes installed guest package checks to the same virtual store when strict mode is enabled; compatibility mode retains the prior host-backed path. The `checkUidPermission` path now checks the current guest package when the requested UID exactly matches the virtual UID exposed by the guest process; other UIDs continue through the underlying service. This is a narrow source-level mapping and still needs runtime verification against Android 10 Binder call identities. The existing `FAKE_PACKAGE_SIGNATURE` special case is separately scoped, but it is not a general virtual permission implementation.
 
-### 4. Broad special-case grants bypass normal permission state
+### 5. Broad special-case grants bypass normal permission state
 
 Compatibility mode still returns GRANTED for broad audio, storage/media, and notification/Xiaomi permission categories without consulting a per-guest grant record. These legacy special cases are no longer used for installed guest packages in strict mode, where the virtual store is authoritative.
 
-### 5. AppOps is not isolated
+### 6. AppOps is not isolated
 
 `IAppOpsManagerProxy.invoke` returns permissive default values for method names beginning with check, note, or start. Several explicit hooks also return MODE_ALLOWED for operations such as checkOperation, noteOperation, startOp, and checkPackage. These paths do not maintain per-guest AppOps state and can make operations appear allowed independently of Android's host AppOps decision.
 
-### 6. Runtime permission requests are not virtualized
+### 7. Runtime permission requests are not virtualized
 
 The `RequestPermissions` hook still logs and forwards the request. Local service methods for explicit virtual grant/revoke now exist, but they are not yet connected to a guest-facing permission request UI or a controlled host-consent bridge. A host permission dialog or host package state must not be mistaken for a guest permission decision.
 
@@ -54,7 +54,7 @@ The `RequestPermissions` hook still logs and forwards the request. Local service
 ## Current status
 
 - A per-user grant store and strict-mode check routing are implemented at source level; no successful build or runtime validation is claimed.
-- Guest permission request UI, Binder grant/revoke/flags, UID-based checks, and AppOps isolation remain incomplete.
+- Guest permission request UI and result callback routing, Binder grant/revoke/flags, and AppOps isolation remain incomplete. The current instrumentation delegate has no identified guest permission-request interception or result callback.
 - The local grant method is restricted to Android dangerous runtime permissions, but it is not yet reachable through a guest-facing consent flow. Classification currently reads platform permission metadata from the host PackageManager; it does not bridge host grants into guest grants.
 - Strict isolation must remain opt-in until these paths are implemented and device-tested.
 - This document does not claim full Android OS isolation; the host OS remains responsible for kernel and hardware services.
@@ -75,3 +75,12 @@ The current AppOps proxy has broad permissive behavior beyond a simple package-n
 - The generic exception handler can convert a `SecurityException` into an allowed default.
 
 These behaviors can bypass host AppOps enforcement and do not represent a virtual per-guest AppOps ledger. They must be reviewed as a separate security-sensitive change; changing all methods to denied without method-specific return semantics could also break guest apps or framework calls.
+
+
+### 8. The current instrumentation layer does not provide a guest permission callback
+
+A follow-up source inspection of `AppInstrumentation` and `BaseInstrumentationDelegate` found no override for `Activity.requestPermissions`, `Instrumentation.execStartActivity`, or a guest permission-result delivery method. The existing instrumentation wrapper currently delegates the normal activity lifecycle methods. The current `IPackageManagerProxy.RequestPermissions` hook is a different system-service method: it logs the request and invokes the original method with the unchanged arguments. It does not create a guest consent screen and does not itself establish a safe route for delivering `onRequestPermissionsResult` to the requesting guest activity.
+
+The Bcore manifest also does not currently declare a dedicated virtual permission request activity. This does not prove that Android will never show a host permission UI; it means the repository has no identified, implemented guest-owned consent activity in this path.
+
+Do not wire a dialog directly into the PackageManager hook: that hook lacks a verified Activity token/lifecycle contract for returning the result to the requesting guest. The next implementation step must trace the Android 10 guest call path from `Activity.requestPermissions` through the actual instrumentation/framework bridge and identify a reliable activity token, request code, guest package, and virtual user before adding UI or callbacks.

@@ -19,7 +19,8 @@ import java.util.Locale
 
 /**
  * Inspects user-selected microG APKs without installing them.
- * Installation remains disabled until trusted upstream signer data and a guest installer exist.
+ * Installation remains disabled until the official repository trust chain is integrated
+ * and a guest installer has been implemented and tested.
  */
 class MicroGSetupActivity : AppCompatActivity() {
     private lateinit var resultView: TextView
@@ -39,11 +40,15 @@ class MicroGSetupActivity : AppCompatActivity() {
             text = "اختيار ملفات microG APK"
             setOnClickListener { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
         })
-        resultView = TextView(this).apply { textSize = 14f; textIsSelectable = true; text = "لم يتم اختيار ملفات بعد." }
+        resultView = TextView(this).apply {
+            textSize = 14f
+            setTextIsSelectable(true)
+            text = "لم يتم اختيار ملفات بعد."
+        }
         root.addView(resultView)
         root.addView(TextView(this).apply {
             textSize = 14f
-            text = "\nحالة الأمان: التثبيت معطّل. لا توجد حالياً بصمات توقيع موثوقة معتمدة من مصدر microG الرسمي، ولا يوجد مسار تثبيت افتراضي مكتمل. لذلك سيرفض الفاحص أي ملف حتى لو كان اسم الحزمة صحيحاً."
+            text = "\nحالة الأمان: التثبيت معطّل. تم العثور على بصمة مفتاح مستودع microG الرسمي، لكن سلسلة الثقة والتحقق من بيانات المستودع لم تُدمج بعد، كما أن مسار التثبيت الافتراضي لم يكتمل. لذلك يرفض الفاحص الملفات حالياً."
         })
         setContentView(ScrollView(this).apply { addView(root) })
     }

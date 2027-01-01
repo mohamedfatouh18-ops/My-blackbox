@@ -615,6 +615,14 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void deleteUser(int userId) throws RemoteException {
+        deleteUserSafely(userId);
+    }
+
+    /**
+     * Removes every guest installation for a virtual user. The caller must not
+     * remove the user record or data directories unless this method succeeds.
+     */
+    public boolean deleteUserSafely(int userId) {
         synchronized (mInstallLock) {
             List<String> packages;
             synchronized (mPackages) {
@@ -624,9 +632,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (!uninstallPackageAsUserInternal(packageName, userId)) {
                     Slog.e(TAG, "Aborting virtual user deletion because package cleanup failed: "
                             + packageName + " userId=" + userId);
-                    return;
+                    return false;
                 }
             }
+            return true;
         }
     }
 

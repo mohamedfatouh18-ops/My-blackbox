@@ -87,3 +87,27 @@ If any required identity fact is unavailable or inconsistent, the proxy must not
 ### Implementation decision
 
 No production AppOps code was changed in this step. The current public methods do not yet establish a complete, independently verified identity-to-AppOps operation mapping, and the available permission store only handles declared Android permissions and explicit dangerous-permission grants. A broad patch would risk either leaking host AppOps state or breaking legitimate guest operations. The next code change should first add and test a small identity resolver, then wire individual AppOps methods only after each method's identity and permission semantics are established.
+
+
+## Initial identity resolver added
+
+A narrow resolver was added at:
+
+`Bcore/src/main/java/top/niunaijun/blackbox/core/env/GuestProcessIdentity.java`
+
+It returns a guest identity only when:
+- a non-null `AppConfig` with process token is available;
+- package and process names are non-empty and the process name is package-scoped;
+- the package is installed for the configured virtual user;
+- the configured UID matches the virtual UID reconstructed from the package's virtual appId and userId;
+- optional package/UID arguments supplied by the intercepted method match that configured identity.
+
+It returns null on missing or inconsistent data and deliberately does not treat `isThreadInit()`, a package string, or the default user ID as sufficient proof.
+
+### Important limits
+
+This helper validates the current BlackBox guest-process configuration. It does not authenticate arbitrary remote Binder callers, prove that every intercepted AppOps call originated from the guest application rather than framework code in the same process, or establish an AppOps operation-to-permission mapping. Therefore it is not yet wired into the permissive AppOps hooks. Doing so safely still requires method-specific argument parsing, Android 10 return-contract handling, and lifecycle/attribution tests.
+
+### Verification
+
+The source file was committed and the commit was fetched back from GitHub. No workflow runs were returned. Compilation, unit tests, APK packaging, and Huawei-device execution remain unverified.

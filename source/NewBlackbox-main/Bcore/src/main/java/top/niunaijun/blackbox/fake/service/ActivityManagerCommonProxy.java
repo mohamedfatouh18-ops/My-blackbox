@@ -112,11 +112,24 @@ public class ActivityManagerCommonProxy {
                 intent.setData(Uri.parse("package:" + BlackBoxCore.getHostPkg()));
             }
 
+            final String dataScheme = intent.getData() == null ? null : intent.getData().getScheme();
+            final boolean webNavigation = Intent.ACTION_VIEW.equals(intent.getAction())
+                    && ("http".equalsIgnoreCase(dataScheme) || "https".equalsIgnoreCase(dataScheme));
+            if (webNavigation) {
+                Slog.i(TAG, "Resolving guest web navigation: package=" + intent.getPackage()
+                        + ", component=" + intent.getComponent()
+                        + ", scheme=" + dataScheme
+                        + ", userId=" + userId);
+            }
+
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveActivity(
                     intent,
                     GET_META_DATA,
                     StartActivityCompat.getResolvedType(args),
-                    BActivityThread.getUserId());
+                    userId);
+            if (webNavigation && resolveInfo == null) {
+                Slog.w(TAG, "No guest activity matched web navigation on first resolution");
+            }
             if (resolveInfo == null) {
                 String origPackage = intent.getPackage();
                 if (intent.getPackage() == null && intent.getComponent() == null) {
@@ -130,13 +143,19 @@ public class ActivityManagerCommonProxy {
                         StartActivityCompat.getResolvedType(args),
                         BActivityThread.getUserId());
                 if (resolveInfo == null) {
+                    if (webNavigation) {
+                        Slog.e(TAG, "No guest browser activity resolved; falling back to host activity routing");
+                    }
                     intent.setPackage(origPackage);
                     requireExternalLaunchAllowed();
                     return method.invoke(who, args);
                 }
             }
 
-
+            if (webNavigation) {
+                Slog.i(TAG, "Resolved guest web navigation to "
+                        + resolveInfo.activityInfo.packageName + "/" + resolveInfo.activityInfo.name);
+            }
             intent.setExtrasClassLoader(who.getClass().getClassLoader());
             intent.setComponent(new ComponentName(resolveInfo.activityInfo.packageName, resolveInfo.activityInfo.name));
             return BlackBoxCore.getBActivityManager().startActivityAms(BActivityThread.getUserId(),

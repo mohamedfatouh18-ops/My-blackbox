@@ -21,6 +21,10 @@ It is a source-level audit. It does not claim that runtime permissions or AppOps
 
 In `IPackageManagerProxy`, strict mode now routes installed guest `checkPermission` and `checkSelfPermission` calls to `BPackageManagerService.checkVirtualPermission`, which checks the guest manifest's requested-permission list and the per-user store. Compatibility mode retains the previous host-backed behavior. The strict path currently fails closed and does not yet provide a complete guest permission-request/consent UI.
 
+### 3. ActivityManager permission checks had a separate permissive path
+
+The ActivityManager `checkPermission` hook now detects calls from an initialized guest process in strict mode and routes them through `BPackageManagerService.checkVirtualPermission` before the legacy special-case grants and host UID rewrite. This closes that specific alternate check path at source level. It does not virtualize all permission-related ActivityManager methods or prove that every caller is correctly identified.
+
 ### 3. PermissionManager checks also use host identity
 
 `IPermissionManagerProxy.CheckPermissionHook` now routes installed guest package checks to the same virtual store when strict mode is enabled; compatibility mode retains the prior host-backed path. The `checkUidPermission` path still requires separate UID mapping and audit. The existing `FAKE_PACKAGE_SIGNATURE` special case is separately scoped, but it is not a general virtual permission implementation.

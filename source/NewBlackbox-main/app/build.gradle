@@ -17,14 +17,9 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
 
-        splits {
-            abi {
-                enable true
-                reset()
-                
-                include 'armeabi-v7a', "arm64-v8a"
-                universalApk true
-            }
+        ndk {
+            // New Black Box targets the 64-bit ARM Huawei nova 7 SE.
+            abiFilters 'arm64-v8a'
         }
     }
 
@@ -55,7 +50,7 @@ android {
     }
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            output.outputFileName = "BlackBox_${variant.versionName}_${output.baseName}.apk"
+            output.outputFileName = "NewBlackBox-${variant.versionName}-arm64-v8a.apk"
         }
     }
 }

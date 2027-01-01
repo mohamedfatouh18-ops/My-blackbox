@@ -200,15 +200,7 @@ public class PackageManagerCompat {
             }
             if (BuildCompat.isPie() && (flags & PackageManager.GET_SIGNING_CERTIFICATES) != 0) {
                 PackageParser.SigningDetails signingDetails = null;
-                if (p.mSigningDetails != null) {
-                    try {
-                        signingDetails = Reflector.on(PackageParser.SigningDetails.class)
-                                .constructor(PackageParser.SigningDetails.class)
-                                .newInstance(p.mSigningDetails);
-                    } catch (Throwable ignored) {
-                    }
-                }
-                if (signingDetails == null && guestSignatures != null) {
+                if (guestSignatures != null) {
                     try {
                         signingDetails = Reflector.on(PackageParser.SigningDetails.class)
                                 .constructor(Signature[].class, int.class)

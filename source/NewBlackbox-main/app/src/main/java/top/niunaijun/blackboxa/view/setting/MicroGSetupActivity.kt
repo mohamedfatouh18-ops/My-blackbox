@@ -49,7 +49,7 @@ class MicroGSetupActivity : AppCompatActivity() {
         root.addView(resultView)
         root.addView(TextView(this).apply {
             textSize = 14f
-            text = "\nحالة الأمان: التثبيت معطّل. تم العثور على بصمة مفتاح مستودع microG الرسمي، لكن سلسلة الثقة والتحقق من بيانات المستودع لم تُدمج بعد، كما أن مسار التثبيت الافتراضي لم يكتمل. لذلك يرفض الفاحص الملفات حالياً."
+            text = "\nحالة الأمان: التثبيت معطّل. أُضيفت بصمة توقيع مستودع microG الرسمي في F-Droid لفحص ملفات هذا المستودع فقط. ملفات GitHub المباشرة ونسخ Huawei -hw لا تُقبل بهذه البصمة. لم يكتمل بعد مسار التثبيت الافتراضي داخل الحاوية."
         })
         setContentView(ScrollView(this).apply { addView(root) })
     }

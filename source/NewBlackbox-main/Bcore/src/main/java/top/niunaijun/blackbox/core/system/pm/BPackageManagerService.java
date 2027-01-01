@@ -521,28 +521,29 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void uninstallPackageAsUser(String packageName, int userId) throws RemoteException {
+        uninstallPackageAsUserInternal(packageName, userId);
+    }
+
+    private boolean uninstallPackageAsUserInternal(String packageName, int userId) {
         synchronized (mInstallLock) {
             synchronized (mPackages) {
                 BPackageSettings ps = mPackages.get(packageName);
-                if (ps == null)
-                    return;
-
-                if (!isInstalled(packageName, userId)) {
-                    return;
-                }
+                if (ps == null || !isInstalled(packageName, userId)) return true;
                 boolean removeApp = ps.getUserState().size() <= 1;
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
-                int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, removeApp, userId);
-                // Keep the virtual package state and its grants intact when the
-                // installer reports failure; otherwise a failed uninstall could
-                // leave an installed guest with its permission state erased.
-                if (i < 0) {
+                int result = BPackageInstallerService.get()
+                        .uninstallPackageAsUser(ps, removeApp, userId);
+                if (result < 0) {
                     Slog.e(TAG, "uninstallPackageAsUser failed for " + packageName
-                            + " userId=" + userId + " result=" + i);
-                    return;
+                            + " userId=" + userId + " result=" + result);
+                    return false;
                 }
 
-                BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
+                if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+                    Slog.e(TAG, "Unable to persist permission cleanup for " + packageName
+                            + " userId=" + userId);
+                    return false;
+                }
                 if (removeApp) {
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
@@ -551,6 +552,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     ps.save();
                 }
                 onPackageUninstalled(packageName, removeApp, userId);
+                return true;
             }
         }
     }
@@ -619,7 +621,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 packages = new ArrayList<>(mPackages.keySet());
             }
             for (String packageName : packages) {
-                uninstallPackageAsUser(packageName, userId);
+                if (!uninstallPackageAsUserInternal(packageName, userId)) {
+                    Slog.e(TAG, "Aborting virtual user deletion because package cleanup failed: "
+                            + packageName + " userId=" + userId);
+                    return;
+                }
             }
         }
     }

@@ -11,22 +11,22 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.microg.MicroGArtifactValidator
 import top.niunaijun.blackboxa.microg.MicroGTrustAnchors
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
-import java.util.Locale
 
-/**
- * Inspects user-selected microG APKs without installing them.
- * Installation remains disabled until the official repository trust chain is integrated
- * and a guest installer has been implemented and tested.
- */
+/** Installs only official-F-Droid-signed microG APKs into virtual user 0. */
 class MicroGSetupActivity : AppCompatActivity() {
-    private lateinit var resultView: TextView
+    private lateinit var status: TextView
+    private lateinit var choose: Button
+    @Volatile private var busy = false
+
+    private data class Artifact(val role: MicroGArtifactValidator.Role, val file: File)
+
     private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) inspectFiles(uris)
+        if (uris.isNotEmpty() && !busy) installSelected(uris)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,101 +35,126 @@ class MicroGSetupActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24) }
         root.addView(TextView(this).apply {
             textSize = 15f
-            text = "اختر ملفات microG لفحص اسم الحزمة وإصدار Android وشهادة التوقيع. الفحص لا يثبت الملفات ولا يغيّر خدمات الهاتف."
+            text = "اختر microG Services Core، ويمكن اختيار Companion Store معه. ستُفحص كل الملفات قبل بدء التثبيت، ويجري التثبيت داخل المستخدم الافتراضي 0 فقط."
         })
-        root.addView(Button(this).apply {
-            text = "اختيار ملفات microG APK"
-            setOnClickListener { picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
-        })
-        resultView = TextView(this).apply {
-            textSize = 14f
-            setTextIsSelectable(true)
-            text = "لم يتم اختيار ملفات بعد."
+        choose = Button(this).apply {
+            text = "اختيار ملفات microG APK وتثبيتها"
+            setOnClickListener { if (!busy) picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream")) }
         }
-        root.addView(resultView)
+        root.addView(choose)
+        status = TextView(this).apply { textSize = 14f; setTextIsSelectable(true) }
+        root.addView(status)
         root.addView(TextView(this).apply {
             textSize = 14f
-            text = "\nحالة الأمان: التثبيت معطّل. أُضيفت بصمة توقيع مستودع microG الرسمي في F-Droid لفحص ملفات هذا المستودع فقط. ملفات GitHub المباشرة ونسخ Huawei -hw لا تُقبل بهذه البصمة. لم يكتمل بعد مسار التثبيت الافتراضي داخل الحاوية."
+            text = "\nالثقة محصورة في توقيع مستودع microG الرسمي على F-Droid. ملفات GitHub المباشرة ونسخ Huawei -hw لا تُقبل بهذه البصمة. نجاح التثبيت لا يثبت عمل تسجيل الدخول أو FCM أو Play Integrity."
         })
         setContentView(ScrollView(this).apply { addView(root) })
+        refreshStatus()
     }
 
-    private fun inspectFiles(uris: List<Uri>) {
-        resultView.text = "جارٍ فحص " + uris.size + " ملف..."
+    private fun refreshStatus() {
         Thread {
-            val output = ArrayList<String>()
-            uris.forEachIndexed { index, uri ->
-                val file = File.createTempFile("microg-inspect-", ".apk", cacheDir)
-                try {
-                    contentResolver.openInputStream(uri).use { input ->
-                        requireNotNull(input) { "تعذرت قراءة الملف رقم " + (index + 1) }
-                        FileOutputStream(file).use { target -> input.copyTo(target) }
-                    }
-                    val info = getArchiveInfo(file.absolutePath) ?: throw IllegalArgumentException("ملف APK غير صالح")
-                    val role = when (info.packageName) {
-                        "com.google.android.gms" -> MicroGArtifactValidator.Role.GMS_CORE
-                        "com.android.vending" -> MicroGArtifactValidator.Role.COMPANION_STORE
-                        else -> null
-                    }
-                    val minSdk = info.applicationInfo?.minSdkVersion ?: -1
-                    val certificates = signerCertificates(info)
-                    val validation = role?.let {
-                        MicroGArtifactValidator.validate(
-                            role = it,
-                            packageName = info.packageName ?: "",
-                            minSdkVersion = minSdk,
-                            currentSdkVersion = Build.VERSION.SDK_INT,
-                            signerCertificates = certificates,
-                            trustedSignerSha256 = MicroGTrustAnchors.trustedSignersFor(it)
-                        )
-                    }
-                    output += buildString {
-                        appendLine("الملف " + (index + 1))
-                        appendLine("الدور: " + when (role) {
-                            MicroGArtifactValidator.Role.GMS_CORE -> "microG Services Core"
-                            MicroGArtifactValidator.Role.COMPANION_STORE -> "microG Companion / Store"
-                            null -> "حزمة غير مسموح بها"
-                        })
-                        appendLine("Package: " + (info.packageName ?: "غير معروف"))
-                        appendLine("Version: " + (info.versionName ?: "غير معروف"))
-                        appendLine("minSdk: " + if (minSdk >= 1) minSdk else "غير معروف")
-                        appendLine("إصدار Android الحالي: " + Build.VERSION.SDK_INT)
-                        appendLine("عدد شهادات التوقيع: " + certificates.size)
-                        certificates.map { sha256(it) }.forEach { appendLine("SHA-256: " + it) }
-                        appendLine("نتيجة سياسة التحقق: " + when (validation?.failure) {
-                            MicroGArtifactValidator.Failure.NONE -> "مقبول وفق بيانات الثقة الحالية"
-                            MicroGArtifactValidator.Failure.PACKAGE_NOT_ALLOWED -> "PACKAGE_NOT_ALLOWED"
-                            MicroGArtifactValidator.Failure.MIN_SDK_UNSUPPORTED -> "MIN_SDK_UNSUPPORTED"
-                            MicroGArtifactValidator.Failure.SIGNER_MISSING -> "SIGNER_MISSING"
-                            MicroGArtifactValidator.Failure.SIGNER_NOT_TRUSTED -> "SIGNER_NOT_TRUSTED — بصمة التوقيع غير معتمدة؛ التثبيت مرفوض"
-                            null -> "PACKAGE_NOT_ALLOWED — الحزمة ليست ضمن الأدوار المسموح بها"
-                        })
-                        appendLine("مصدر الثقة: مستودع microG الرسمي في F-Droid فقط")
-                        appendLine("التثبيت: غير متاح حتى اكتمال مسار التثبيت الافتراضي")
-                    }
-                } catch (error: Exception) {
-                    output += "الملف " + (index + 1) + ": فشل الفحص — " + (error.message ?: error.javaClass.simpleName)
-                } finally { file.delete() }
+            val core = runCatching { BlackBoxCore.get().isInstalled("com.google.android.gms", 0) }.getOrDefault(false)
+            val store = runCatching { BlackBoxCore.get().isInstalled("com.android.vending", 0) }.getOrDefault(false)
+            runOnUiThread {
+                status.text = "داخل الحاوية (المستخدم 0):\nmicroG Services Core: " +
+                    (if (core) "مثبت" else "غير مثبت") + "\nCompanion Store: " +
+                    (if (store) "مثبت" else "غير مثبت")
             }
-            runOnUiThread { resultView.text = output.joinToString("\n\n") }
+        }.start()
+    }
+
+    private fun installSelected(uris: List<Uri>) {
+        busy = true
+        choose.isEnabled = false
+        status.text = "جارٍ تجهيز وفحص " + uris.size + " ملف قبل التثبيت..."
+        Thread {
+            val staged = ArrayList<Artifact>()
+            var installedCount = 0
+            try {
+                val seen = HashSet<String>()
+                for ((index, uri) in uris.withIndex()) {
+                    val file = File.createTempFile("microg-validated-", ".apk", cacheDir)
+                    try {
+                        contentResolver.openInputStream(uri).use { input ->
+                            requireNotNull(input) { "تعذرت قراءة الملف رقم " + (index + 1) }
+                            FileOutputStream(file).use { output -> input.copyTo(output) }
+                        }
+                        val info = readArchiveInfo(file.absolutePath)
+                            ?: throw IllegalArgumentException("الملف رقم " + (index + 1) + " ليس APK صالحاً")
+                        val role = when (info.packageName) {
+                            "com.google.android.gms" -> MicroGArtifactValidator.Role.GMS_CORE
+                            "com.android.vending" -> MicroGArtifactValidator.Role.COMPANION_STORE
+                            else -> throw IllegalArgumentException("حزمة غير مسموح بها: " + info.packageName)
+                        }
+                        require(seen.add(role.packageName)) { "تم اختيار أكثر من ملف للحزمة " + role.packageName }
+                        val minSdk = info.applicationInfo?.minSdkVersion ?: -1
+                        val certs = signerCertificates(info)
+                        val validation = MicroGArtifactValidator.validate(
+                            role, info.packageName ?: "", minSdk, Build.VERSION.SDK_INT,
+                            certs, MicroGTrustAnchors.trustedSignersFor(role)
+                        )
+                        require(validation.accepted) {
+                            "رفض فحص " + role.packageName + ": " + validation.failure +
+                                "; بصمات التوقيع: " + validation.signerSha256.joinToString()
+                        }
+                        staged.add(Artifact(role, file))
+                    } catch (error: Exception) {
+                        file.delete()
+                        throw error
+                    }
+                }
+
+                require(staged.any { it.role == MicroGArtifactValidator.Role.GMS_CORE } ||
+                    BlackBoxCore.get().isInstalled("com.google.android.gms", 0)) {
+                    "يجب اختيار microG Services Core أولاً؛ لا يمكن تثبيت Companion Store وحده."
+                }
+
+                val ordered = staged.sortedBy { if (it.role == MicroGArtifactValidator.Role.GMS_CORE) 0 else 1 }
+                runOnUiThread { status.text = "اكتمل فحص جميع الملفات. جارٍ التثبيت داخل الحاوية..." }
+                for (artifact in ordered) {
+                    val packageName = artifact.role.packageName
+                    val result = BlackBoxCore.get().installPackageAsUser(Uri.fromFile(artifact.file), 0)
+                    if (!result.success) {
+                        throw IllegalStateException("فشل تثبيت " + packageName + ": " + (result.msg ?: "سبب غير معروف"))
+                    }
+                    require(BlackBoxCore.get().isInstalled(packageName, 0)) {
+                        "لم يؤكد مدير الحزم الافتراضي تثبيت " + packageName
+                    }
+                    installedCount++
+                }
+
+                val core = BlackBoxCore.get().isInstalled("com.google.android.gms", 0)
+                val store = BlackBoxCore.get().isInstalled("com.android.vending", 0)
+                runOnUiThread {
+                    busy = false
+                    choose.isEnabled = true
+                    status.text = "انتهى التثبيت. الحزم المثبتة في هذه العملية: " + installedCount +
+                        "\nmicroG Services Core: " + (if (core) "موجود داخل الحاوية" else "غير موجود") +
+                        "\nCompanion Store: " + (if (store) "موجود داخل الحاوية" else "غير موجود") +
+                        "\n\nهذا تحقق من مدير الحزم الافتراضي فقط، وليس اختباراً لتشغيل خدمات Google أو تسجيل الحساب."
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    busy = false
+                    choose.isEnabled = true
+                    status.text = "لم تكتمل العملية: " + (error.message ?: error.javaClass.simpleName) +
+                        "\nعدد الحزم التي نجح تثبيتها قبل التوقف: " + installedCount +
+                        ". لم يُنفذ حذف تلقائي للحزم السابقة."
+                }
+            } finally {
+                staged.forEach { it.file.delete() }
+            }
         }.start()
     }
 
     @Suppress("DEPRECATION")
-    private fun getArchiveInfo(path: String): PackageInfo? = if (Build.VERSION.SDK_INT >= 28) {
+    private fun readArchiveInfo(path: String): PackageInfo? = if (Build.VERSION.SDK_INT >= 28)
         packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
-    } else {
-        packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
-    }
+    else packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
 
     @Suppress("DEPRECATION")
-    private fun signerCertificates(info: PackageInfo): List<ByteArray> = if (Build.VERSION.SDK_INT >= 28) {
+    private fun signerCertificates(info: PackageInfo): List<ByteArray> = if (Build.VERSION.SDK_INT >= 28)
         info.signingInfo?.apkContentsSigners?.map { it.toByteArray() } ?: emptyList()
-    } else {
-        info.signatures?.map { it.toByteArray() } ?: emptyList()
-    }
-
-    private fun sha256(certificate: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(certificate)
-            .joinToString("") { "%02X".format(Locale.US, it.toInt() and 0xff) }
+    else info.signatures?.map { it.toByteArray() } ?: emptyList()
 }

@@ -92,6 +92,12 @@ final class GuestPermissionRequestStore {
      * A mismatched caller cannot consume another guest's request.
      */
     /** Host completion path: atomically consume by opaque ID after caller authorization. */
+    synchronized boolean cancelRequest(String requestId) {
+        if (requestId == null || requestId.isEmpty()) return false;
+        purgeExpiredLocked(SystemClock.elapsedRealtime());
+        return pending.remove(requestId) != null;
+    }
+
     synchronized PendingRequest consumeForHost(String requestId, int expectedPermissionCount) {
         if (requestId == null || expectedPermissionCount <= 0
                 || expectedPermissionCount > MAX_PERMISSIONS_PER_REQUEST) return null;

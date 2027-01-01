@@ -85,3 +85,42 @@ The Android 10 ActivityManager hook contains a `registerReceiver` path, and newe
 9. Confirm that the permission argument being cleared does not weaken the guest app's intended security boundary.
 
 These are source-review findings and test requirements, not proof that dynamic receiver isolation is broken or working on-device.
+
+## Follow-up review: broadcast lifecycle
+
+A follow-up inspection of `BroadcastManager`, `ProxyBroadcastReceiver`,
+`BActivityManagerService.scheduleBroadcastReceiver()`, and
+`BActivityThread.scheduleReceiver()` found one concrete lifecycle issue:
+
+- `BroadcastManager.sendBroadcast()` stored each `PendingResultData` in
+  `mReceiversData` under its opaque token.
+- Before the follow-up fix, `finishBroadcast()` cancelled the timeout message
+  but did not remove the token from `mReceiversData`. The timeout path also
+  finished the pending result without removing its map entry.
+- This allowed completed or timed-out broadcast records to accumulate for the
+  lifetime of the host process.
+
+The follow-up change removes the exact tracked entry on normal completion and
+on timeout. The timeout path checks object identity before removal, so a stale
+timeout message cannot remove a newer record that happens to use the same key.
+
+The manifest-receiver proxy path is still distinct from Android dynamic
+`Context.registerReceiver()` / `unregisterReceiver()` calls made by guest
+applications. The inspected `ActivityManagerCommonProxy` has no corresponding
+dynamic receiver hooks, and `BroadcastManager` registers host proxies from
+parsed manifest receiver filters. Dynamic receiver support therefore remains
+unverified and must not be assumed for microG.
+
+The receiver proxy record carries a virtual user ID, and delivery re-resolves
+receivers through the virtual package manager for that user. This is a useful
+user-scoping step, but it does not replace multi-user runtime tests or checks
+for receiver permission/exported semantics, ordered broadcasts, and cleanup.
+
+## Follow-up change
+
+- Commit: `9b2aeaf52fe0ddbe701437f07af865c52b299543`
+- Change: remove completed broadcast pending-result records on normal finish
+  and timeout.
+- Validation still required: unit tests for timeout/finish races and
+  multi-user receiver delivery, followed by device testing on Android 10 /
+  EMUI 12.

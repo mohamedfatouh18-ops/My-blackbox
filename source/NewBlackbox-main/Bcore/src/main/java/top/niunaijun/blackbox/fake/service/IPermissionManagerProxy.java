@@ -103,6 +103,24 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
                     return override;
                 }
                 if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(perm)) {
+                    String packageName = args.length > 1 && args[1] instanceof String
+                            ? (String) args[1] : null;
+                    boolean strictIsolation =
+                            top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled();
+                    if (top.niunaijun.blackbox.core.env.AppSystemEnv
+                            .shouldGrantFakePackageSignaturePermission(
+                                    strictIsolation,
+                                    packageName,
+                                    top.niunaijun.blackbox.core.env.AppSystemEnv
+                                            .isVirtualGooglePackageInstalled(
+                                                    packageName,
+                                                    top.niunaijun.blackbox.app.BActivityThread.getUserId()))) {
+                        return PackageManager.PERMISSION_GRANTED;
+                    }
+                    if (strictIsolation) {
+                        return PackageManager.PERMISSION_DENIED;
+                    }
+                    // Preserve legacy compatibility-mode behavior; strict mode is guest-scoped.
                     return PackageManager.PERMISSION_GRANTED;
                 }
             }

@@ -111,6 +111,12 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         return false;
     }
 
+    private static boolean shouldBlockGuestHostPackageMetadata(String packageName) {
+        return AppSystemEnv.shouldBlockHostPackageMetadata(
+                top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg());
+    }
+
     private static boolean isSuspiciousPackageProbe(String pkg) {
         if (pkg == null || pkg.isEmpty()) {
             return false;
@@ -248,6 +254,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             if (args != null && args.length > 0 && args[0] instanceof String) {
                 String pkg = (String) args[0];
+                if (shouldBlockGuestHostPackageMetadata(pkg)) {
+                    if (NativeCore.isSfiAuditEnabled()) {
+                        NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", pkg, "BLOCKED",
+                                "getPackageUid_host_container_metadata");
+                    }
+                    return -1;
+                }
                 if (BlackBoxCore.getBPackageManager().isInstalled(pkg, BActivityThread.getUserId())) {
                     return BlackBoxCore.getHostUid();
                 }
@@ -272,6 +285,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetProviderInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getProviderInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ProviderInfo providerInfo = BlackBoxCore.getBPackageManager().getProviderInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -288,6 +310,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetReceiverInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getReceiverInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ActivityInfo receiverInfo = BlackBoxCore.getBPackageManager().getReceiverInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -304,6 +335,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetActivityInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getActivityInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ActivityInfo activityInfo = BlackBoxCore.getBPackageManager().getActivityInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -321,6 +361,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getServiceInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ServiceInfo serviceInfo = BlackBoxCore.getBPackageManager().getServiceInfo(componentName, flags, BlackBoxCore.getUserId());

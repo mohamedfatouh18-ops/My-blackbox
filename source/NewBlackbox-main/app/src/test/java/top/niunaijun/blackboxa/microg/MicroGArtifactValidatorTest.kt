@@ -45,6 +45,12 @@ class MicroGArtifactValidatorTest {
         assertEquals(MicroGArtifactValidator.Failure.SIGNER_NOT_TRUSTED, noAnchor.failure)
     }
 
+    @Test fun officialFdroidTrustAnchorIsPinnedForBothOfficialPackages() {
+        val expected = "9BD06727E62796C0130EB6DAB39B73157451582CBD138E86C468ACC395D14165"
+        assertEquals(setOf(expected), MicroGTrustAnchors.trustedSignersFor(MicroGArtifactValidator.Role.GMS_CORE))
+        assertEquals(setOf(expected), MicroGTrustAnchors.trustedSignersFor(MicroGArtifactValidator.Role.COMPANION_STORE))
+    }
+
     @Test fun rejectsMissingSigner() {
         val result = MicroGArtifactValidator.validate(MicroGArtifactValidator.Role.GMS_CORE,
             "com.google.android.gms", 23, 29, emptyList(), setOf(fingerprint))

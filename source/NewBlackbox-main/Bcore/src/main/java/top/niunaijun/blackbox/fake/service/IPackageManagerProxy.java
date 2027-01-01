@@ -305,7 +305,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                                 continue;
                             }
                         }
-                        if (perm != null && (perm.equals(android.Manifest.permission.RECORD_AUDIO)
+                        // Legacy audio grants are compatibility-only. Strict isolation
+                        // must report the guest permission store's result without forcing
+                        // host-backed audio permissions to appear granted.
+                        if (!top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                                && perm != null && (perm.equals(android.Manifest.permission.RECORD_AUDIO)
                                 || perm.equals("android.permission.FOREGROUND_SERVICE_MICROPHONE")
                                 || perm.equals(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
                                 || perm.equals(android.Manifest.permission.CAPTURE_AUDIO_OUTPUT))) {

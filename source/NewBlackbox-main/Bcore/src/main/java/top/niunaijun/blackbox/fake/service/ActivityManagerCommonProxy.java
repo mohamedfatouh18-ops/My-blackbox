@@ -79,6 +79,36 @@ public class ActivityManagerCommonProxy {
                             intent, StartActivityCompat.getRequestCode(args))) {
                 return 0;
             }
+
+            if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
+                String[] requestedPermissions = intent.getStringArrayExtra(
+                        "android.content.pm.extra.REQUEST_PERMISSIONS_NAMES");
+                IBinder activityToken = StartActivityCompat.getResultTo(args);
+                String resultWho = StartActivityCompat.getResultWho(args);
+                int requestCode = StartActivityCompat.getRequestCode(args);
+                String requestId = BlackBoxCore.getBActivityManager()
+                        .registerGuestPermissionRequest(activityToken, resultWho,
+                                requestCode, requestedPermissions);
+                if (requestId == null) {
+                    Slog.e(TAG, "Rejecting guest permission request: broker registration failed");
+                    return -1;
+                }
+                Intent consent = new Intent();
+                consent.setClassName(BlackBoxCore.getHostPkg(),
+                        "top.niunaijun.blackboxa.view.permission.GuestPermissionConsentActivity");
+                consent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                consent.putExtra("request_id", requestId);
+                consent.putExtra("guest_package", BActivityThread.getAppPackageName());
+                consent.putExtra("guest_user_id", BActivityThread.getUserId());
+                consent.putExtra("permission_names", requestedPermissions);
+                try {
+                    BlackBoxCore.getContext().startActivity(consent);
+                    return 0;
+                } catch (Throwable launchFailure) {
+                    Slog.e(TAG, "Unable to launch guest permission consent UI", launchFailure);
+                    return -1;
+                }
+            }
             if (ComponentUtils.isRequestInstall(intent)) {
                 requireExternalLaunchAllowed();
                 File file = FileProviderHandler.convertFile(BActivityThread.getApplication(), intent.getData());

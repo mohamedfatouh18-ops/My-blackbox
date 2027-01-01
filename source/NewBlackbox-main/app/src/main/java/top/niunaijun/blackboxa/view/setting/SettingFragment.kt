@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.core.env.VirtualizationPolicy
 import top.niunaijun.blackbox.bridge.scripts.BridgeScriptStore
 import top.niunaijun.blackboxa.R
 import top.niunaijun.blackboxa.app.AppManager
@@ -65,6 +66,19 @@ class SettingFragment : PreferenceFragmentCompat() {
                 true
             }
         }
+        findPreference<androidx.preference.SwitchPreferenceCompat>("strict_isolation")?.apply {
+            isChecked = VirtualizationPolicy.isStrictIsolationEnabled()
+            setOnPreferenceChangeListener { _, newValue ->
+                val enabled = newValue == true
+                if (!VirtualizationPolicy.setStrictIsolationEnabled(enabled)) {
+                    toast("Could not save isolation setting")
+                    return@setOnPreferenceChangeListener false
+                }
+                toast("Isolation mode saved. Close and reopen virtual apps.")
+                true
+            }
+        }
+
         initSendLogs()
     }
 

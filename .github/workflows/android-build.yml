@@ -2,7 +2,7 @@ name: Android build and tests
 
 on:
   push:
-    branches: [main, source-unzipped]
+    branches: [main, source-unzipped, fix/android10-webview-gms]
     paths:
       - 'source/NewBlackbox-main/**'
       - '.github/workflows/android-build.yml'

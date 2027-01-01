@@ -190,6 +190,21 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
+    public boolean cancelGuestPermissionRequest(String requestId) {
+        if (Binder.getCallingUid() != BlackBoxCore.getHostUid() || requestId == null) {
+            return false;
+        }
+        synchronized (mUserSpace) {
+            for (UserSpace space : mUserSpace.values()) {
+                if (space.mGuestPermissionRequests.cancelRequest(requestId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
     public boolean completeGuestPermissionRequest(String requestId, int[] grantResults) {
         if (Binder.getCallingUid() != BlackBoxCore.getHostUid()
                 || requestId == null || grantResults == null || grantResults.length == 0

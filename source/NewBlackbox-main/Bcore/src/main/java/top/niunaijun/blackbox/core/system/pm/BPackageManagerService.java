@@ -528,7 +528,12 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         synchronized (mInstallLock) {
             synchronized (mPackages) {
                 BPackageSettings ps = mPackages.get(packageName);
-                if (ps == null || !isInstalled(packageName, userId)) return true;
+                // Permission cleanup must also run when the package record or installed
+                // user state is already gone; otherwise a failed earlier uninstall can
+                // leave stale grants that become active after a later reinstall.
+                if (ps == null || !isInstalled(packageName, userId)) {
+                    return BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
+                }
                 boolean removeApp = ps.getUserState().size() <= 1;
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
                 int result = BPackageInstallerService.get()
@@ -585,7 +590,12 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                                 + " userId=" + userId + " result=" + i);
                         continue;
                     }
-                    BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
+                    if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+                        uninstallFailed = true;
+                        Slog.e(TAG, "Unable to persist permission cleanup for " + packageName
+                                + " userId=" + userId);
+                        continue;
+                    }
                     onPackageUninstalled(packageName, true, userId);
                 }
                 // Do not remove the shared package record if any user's uninstall
@@ -645,6 +655,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                             + packageName + " userId=" + userId);
                     return false;
                 }
+            }
+            // Also remove stale grants for packages no longer present in mPackages.
+            if (!BVirtualPermissionStore.forUser(userId).clearUser()) {
+                Slog.e(TAG, "Unable to clear virtual permission store for userId=" + userId);
+                return false;
             }
             return true;
         }

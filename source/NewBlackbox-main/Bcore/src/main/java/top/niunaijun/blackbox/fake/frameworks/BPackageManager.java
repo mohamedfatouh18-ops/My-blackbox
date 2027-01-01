@@ -437,6 +437,22 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
         return Collections.emptyList();
     }
 
+    public List<ResolveInfo> queryIntentServices(Intent intent, int flags, int userId) {
+        try {
+            IBPackageManagerService service = getService();
+            if (service != null) {
+                return service.queryIntentServices(intent, flags, userId);
+            }
+            Log.w(TAG, "PackageManager service is null for queryIntentServices");
+        } catch (RemoteException e) {
+            Log.e(TAG, "RemoteException in queryIntentServices", e);
+            crash(e);
+        } catch (Exception e) {
+            Log.e(TAG, "Unexpected error in queryIntentServices", e);
+        }
+        return Collections.emptyList();
+    }
+
     public List<ResolveInfo> queryBroadcastReceivers(Intent intent, int flags, String resolvedType, int userId) {
         try {
             IBPackageManagerService service = getService();

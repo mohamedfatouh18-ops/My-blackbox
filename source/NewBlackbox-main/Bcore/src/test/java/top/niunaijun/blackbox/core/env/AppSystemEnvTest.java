@@ -17,6 +17,20 @@ public class AppSystemEnvTest {
         assertFalse(AppSystemEnv.isGooglePackage(null));
     }
     @Test
+    public void strictIsolationHidesHostContainerPackageMetadataFromGuestQueries() {
+        assertTrue(AppSystemEnv.shouldBlockHostPackageMetadata(
+                true, true, "com.example.container", "com.example.container"));
+        assertFalse(AppSystemEnv.shouldBlockHostPackageMetadata(
+                true, false, "com.example.container", "com.example.container"));
+        assertFalse(AppSystemEnv.shouldBlockHostPackageMetadata(
+                false, true, "com.example.container", "com.example.container"));
+        assertFalse(AppSystemEnv.shouldBlockHostPackageMetadata(
+                true, true, "com.example.guest", "com.example.container"));
+        assertFalse(AppSystemEnv.shouldBlockHostPackageMetadata(
+                true, true, null, "com.example.container"));
+    }
+
+    @Test
     public void recognizesGoogleProviderAuthoritiesOnly() {
         assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gms.chimera"));
         assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gsf.gservices"));

@@ -83,7 +83,7 @@ public class BUserManagerService extends IBUserManagerService.Stub implements IS
         synchronized (mUserLock) {
             synchronized (mUsers) {
                 BPackageManagerService.get().deleteUser(userId);
-                new top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore(userId).clearUser();
+                top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore.forUser(userId).clearUser();
 
                 mUsers.remove(userId);
                 saveUserInfoLocked();

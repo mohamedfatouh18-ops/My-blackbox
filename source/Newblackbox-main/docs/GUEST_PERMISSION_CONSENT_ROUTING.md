@@ -25,3 +25,65 @@ An early UI-only implementation could show consent for the wrong guest, lose the
 ## Verification status
 
 This is a source-level design constraint only. No consent Activity has been implemented, no APK has been built, and no device test has been performed.
+
+
+## Follow-up source trace: result delivery is not preserved by proxy trampoline
+
+The following paths were re-fetched from `fix/android10-webview-gms`:
+
+- `BaseInstrumentationDelegate.execStartActivity(... Activity, Intent, int, Bundle)`
+  forwards the request to the base instrumentation after the guest-script gate.
+  It does not intercept the Android 10 request-permissions action.
+- `BActivityManagerService.startActivityAms(... resultTo, resultWho, requestCode, ...)`
+  forwards result metadata into `ActivityStack.startActivityLocked`.
+- `ActivityStack.startActivityInSourceTask(...)` forwards
+  `resultTo`, `resultWho`, and `requestCode` to
+  `realStartActivityLocked(...)`. This is the only currently observed path
+  that preserves these fields through the ActivityTaskManager call.
+- `ActivityStack.startActivityInNewTaskLocked(...)` starts the proxy shadow
+  Activity through `BlackBoxCore.getContext().startActivity(shadow)`. It does
+  not pass a result token, `resultWho`, or `requestCode`.
+- `ProxyActivity.onCreate(...)` calls `startActivity(record.mTarget)`
+  and does not use `startActivityForResult`, `setResult`, or
+  `onActivityResult` to relay a result to the original guest Activity.
+- `ProxyActivityRecord` is launch metadata for the target intent and does not
+  currently provide a result relay protocol.
+
+This confirms that adding a consent Activity by simply targeting the existing
+proxy trampoline would lose the original runtime-permission callback. The
+source-task path is not automatically a solution either: the consent UI must
+be resolvable through the virtual activity resolver while remaining an
+internal Bcore component, and its result must be validated against a durable,
+single-use request record.
+
+## Current grant API exposure
+
+`BPackageManagerService.grantVirtualPermission(...)` and
+`revokeVirtualPermission(...)` currently operate on the per-user virtual
+permission store. Source inspection found no guest-facing Binder/API route
+that ties these methods to a user-confirmed consent request. They are storage
+operations, not a permission dialog or a secure consent protocol. Do not call
+them from a guest-controlled intent or accept package/user values from an
+untrusted caller without binding them to a validated guest process and request.
+
+## Next implementation gate
+
+Before adding UI, implement and test a request/result protocol with these
+properties:
+
+- A random request identifier, originating guest package and virtual user,
+  process token, original Activity token, requested permission set, and
+  creation/expiry state are bound together.
+- The request can be consumed once only; cancellation and process death clear
+  or invalidate it.
+- The result path returns Android 10's exact result array and preserves
+  requestCode/resultWho to the original Activity.
+- The consent component cannot be launched as a general guest-visible activity
+  and cannot grant permissions for another guest or virtual user.
+- Tests cover same-process and cross-process activity starts, new-task flags,
+  stale request IDs, replay, mixed permission groups, cancellation, and
+  process recreation.
+
+Until that gate is implemented and tested, dangerous permissions remain denied
+by default in the virtual permission checker. No consent UI or end-to-end
+permission request flow is claimed.

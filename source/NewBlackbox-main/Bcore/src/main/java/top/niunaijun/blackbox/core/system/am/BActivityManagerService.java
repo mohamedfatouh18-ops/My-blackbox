@@ -190,6 +190,53 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     }
 
     @Override
+    public boolean completeGuestPermissionRequest(String requestId, int[] grantResults) {
+        if (Binder.getCallingUid() != BlackBoxCore.getHostUid()
+                || requestId == null || grantResults == null || grantResults.length == 0
+                || grantResults.length > GuestPermissionRequestStore.MAX_PERMISSIONS_PER_REQUEST) {
+            return false;
+        }
+        for (int result : grantResults) {
+            if (result != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && result != android.content.pm.PackageManager.PERMISSION_DENIED) {
+                return false;
+            }
+        }
+
+        GuestPermissionRequestStore.PendingRequest request = null;
+        synchronized (mUserSpace) {
+            for (UserSpace space : mUserSpace.values()) {
+                request = space.mGuestPermissionRequests.consumeForHost(requestId);
+                if (request != null) break;
+            }
+        }
+        if (request == null || request.permissionNames.length != grantResults.length) {
+            return false;
+        }
+
+        ProcessRecord owner = (ProcessRecord) request.ownerProcess;
+        if (owner == null || owner.bActivityThread == null || owner.pid <= 0) {
+            return false;
+        }
+        UserSpace ownerSpace = getOrCreateSpaceLocked(request.userId);
+        synchronized (ownerSpace.mStack) {
+            if (!ownerSpace.mStack.isLiveActivityOwnedBy(request.userId,
+                    request.activityToken, owner, request.packageName)) {
+                return false;
+            }
+        }
+        try {
+            owner.bActivityThread.dispatchPermissionRequestResult(request.activityToken,
+                    request.resultWho, request.requestCode, request.copyPermissionNames(),
+                    grantResults.clone());
+            return true;
+        } catch (RemoteException error) {
+            Slog.e(TAG, "Unable to return guest permission decision to owner process", error);
+            return false;
+        }
+    }
+
+    @Override
     public RunningAppProcessInfo getRunningAppProcesses(String callerPackage, int userId) throws RemoteException {
         ActivityManager manager = (ActivityManager)
                 BlackBoxCore.getContext().getSystemService(Context.ACTIVITY_SERVICE);

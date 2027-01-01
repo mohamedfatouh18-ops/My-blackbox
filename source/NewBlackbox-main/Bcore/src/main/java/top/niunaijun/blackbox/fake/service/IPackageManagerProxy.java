@@ -14,6 +14,7 @@ import android.util.Log;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -176,6 +177,93 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             return 0;
+        }
+    }
+
+    /**
+     * Signature comparisons for installed virtual packages must use the virtual
+     * PackageManager database, never the host PackageManager. This deliberately
+     * reports the APK's real signer; it is not microG signature spoofing.
+     */
+    @ProxyMethod("checkSignatures")
+    public static class CheckSignatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 2
+                    || !(args[0] instanceof String) || !(args[1] instanceof String)) {
+                return method.invoke(who, args);
+            }
+            String first = (String) args[0];
+            String second = (String) args[1];
+            int userId = BActivityThread.getUserId();
+            boolean strict = top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled();
+            boolean firstVirtual = BlackBoxCore.getBPackageManager().isInstalled(first, userId);
+            boolean secondVirtual = BlackBoxCore.getBPackageManager().isInstalled(second, userId);
+            if (firstVirtual && secondVirtual) {
+                PackageInfo a = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        first, PackageManager.GET_SIGNATURES, userId);
+                PackageInfo b = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        second, PackageManager.GET_SIGNATURES, userId);
+                if (a == null || b == null || a.signatures == null || b.signatures == null
+                        || a.signatures.length == 0 || b.signatures.length == 0) {
+                    return PackageManager.SIGNATURE_NO_MATCH;
+                }
+                for (android.content.pm.Signature left : a.signatures) {
+                    for (android.content.pm.Signature right : b.signatures) {
+                        if (left != null && left.equals(right)) {
+                            return PackageManager.SIGNATURE_MATCH;
+                        }
+                    }
+                }
+                return PackageManager.SIGNATURE_NO_MATCH;
+            }
+            if (strict && (firstVirtual || secondVirtual
+                    || AppSystemEnv.isGooglePackage(first) || AppSystemEnv.isGooglePackage(second))) {
+                return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    /**
+     * Checks only the real signing certificate of an installed virtual package.
+     * In strict isolation no host package lookup is permitted as a fallback.
+     */
+    @ProxyMethod("hasSigningCertificate")
+    public static class HasSigningCertificate extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 3 || !(args[0] instanceof String)
+                    || !(args[1] instanceof byte[])) {
+                return method.invoke(who, args);
+            }
+            String packageName = (String) args[0];
+            byte[] certificate = (byte[]) args[1];
+            int certificateType = MethodParameterUtils.toInt(args[2]);
+            int userId = BActivityThread.getUserId();
+            boolean installedVirtual = BlackBoxCore.getBPackageManager().isInstalled(packageName, userId);
+            if (installedVirtual) {
+                PackageInfo info = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        packageName, PackageManager.GET_SIGNATURES, userId);
+                if (info == null || info.signatures == null) return false;
+                for (android.content.pm.Signature signature : info.signatures) {
+                    if (signature == null) continue;
+                    byte[] encoded = signature.toByteArray();
+                    if (certificateType == 0 && MessageDigest.isEqual(encoded, certificate)) {
+                        return true;
+                    }
+                    if (certificateType == 1) {
+                        byte[] digest = MessageDigest.getInstance("SHA-256").digest(encoded);
+                        if (MessageDigest.isEqual(digest, certificate)) return true;
+                    }
+                }
+                return false;
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (isGuestInitiatedCall() || AppSystemEnv.isGooglePackage(packageName))) {
+                return false;
+            }
+            return method.invoke(who, args);
         }
     }
 

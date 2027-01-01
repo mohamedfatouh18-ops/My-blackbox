@@ -270,3 +270,10 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - The settings screen already contains the `strict_isolation` switch. Updated English and Arabic summaries to disclose the default compatibility behavior, the guest-scoped permission checks in strict mode, and the possibility of app/Google-feature regressions.
 - No default was silently changed: strict mode remains opt-in pending Android 10 / EMUI device regression tests. Users who enable it should close and reopen virtual apps; this setting does not grant Android host permissions.
 - Remaining verification: inspect every permission-related Binder hook and storage/audio path under both modes, add focused tests where feasible, then run CI and test on the target device.
+
+
+### Atomic preflight for virtual permission consent batches (2027-01-01)
+
+- Found an edge case in `BVirtualPermissionStore.applyDecisions`: when a batch added enough new grants to exceed `MAX_ENTRIES`, the method could return from inside the mutation loop after earlier entries had already been added to the in-memory set. Those partial changes were not persisted, but could remain visible to permission checks in the current process.
+- Changed the method to count all new grants and validate capacity before taking/mutating the snapshot. Only after the full batch passes validation are grant/revoke decisions applied and persisted.
+- Existing rollback-on-persist-failure behavior remains in place. This fix addresses the preflight/partial-mutation edge case; it does not replace dedicated boundary tests or device validation.

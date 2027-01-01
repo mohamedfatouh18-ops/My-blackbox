@@ -143,4 +143,14 @@ Choose a compatible file for this step and try again.</string>
     <string name="google_diag_embedded_bridge">No virtual GMS package; app uses its embedded compatibility bridge</string>
     <string name="google_diag_warning">Package presence or signature entries do not prove sign-in, account sync, push, Play Store, or Integrity work. Each service requires real-device testing.</string>
     <string name="google_all_accepted">All four packages are present in the virtual package manager. This does not mean Google services are working.</string>
+
+    <string name="google_choose_all_apks">Select all Google service APKs and install automatically</string>
+    <string name="google_missing_count">Components not installed yet: %1$d</string>
+    <string name="google_installing_batch">Installing in dependency order…</string>
+    <string name="google_batch_validating">Validating %1$d APK files…</string>
+    <string name="google_unexpected_package">This is not one of the required Google packages: %1$s</string>
+    <string name="google_duplicate_package">Two files were selected for the same package: %1$s</string>
+    <string name="google_batch_failed">Failed to install %1$s: %2$s</string>
+    <string name="google_batch_success">Installed %1$d component(s). Remaining components: %2$d</string>
+    <string name="google_batch_incomplete">Some components are still missing; select only their APK files and retry.</string>
 </resources>

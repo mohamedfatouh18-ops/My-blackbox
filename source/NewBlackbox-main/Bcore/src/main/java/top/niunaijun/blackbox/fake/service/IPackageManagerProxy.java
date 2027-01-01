@@ -241,6 +241,10 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 if (BlackBoxCore.getBPackageManager().isInstalled(pkg, BActivityThread.getUserId())) {
                     return BlackBoxCore.getHostUid();
                 }
+                if (AppSystemEnv.shouldBlockHostGoogleFallback(
+                        new Intent().setPackage(pkg), BActivityThread.getUserId())) {
+                    return -1;
+                }
             }
             MethodParameterUtils.replaceFirstAppPkg(args);
             return method.invoke(who, args);

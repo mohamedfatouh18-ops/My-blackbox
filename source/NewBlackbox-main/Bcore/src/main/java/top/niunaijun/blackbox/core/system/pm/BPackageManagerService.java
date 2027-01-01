@@ -605,10 +605,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     /**
-     * Checks a guest permission without consulting the host PackageManager.
-     * Only explicitly stored grants for permissions requested in the guest
-     * manifest are accepted. This intentionally fails closed until the
-     * virtual permission request UI grants a permission.
+     * Checks a guest permission using guest manifest declarations and virtual
+     * grants only. Android normal permissions are install-time grants and do
+     * not require a consent record. Dangerous permissions require an explicit
+     * virtual grant. Signature, privileged, special and unknown permissions
+     * remain denied until their own virtual policy is implemented.
      */
     public int checkVirtualPermission(String packageName, String permissionName, int userId) {
         if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
@@ -622,8 +623,32 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         if (!declared.contains(permissionName)) {
             return PackageManager.PERMISSION_DENIED;
         }
+
+        int protectionLevel = getKnownPermissionProtectionLevel(permissionName);
+        if (protectionLevel == PermissionInfo.PROTECTION_NORMAL) {
+            return PackageManager.PERMISSION_GRANTED;
+        }
+        if (protectionLevel != PermissionInfo.PROTECTION_DANGEROUS) {
+            return PackageManager.PERMISSION_DENIED;
+        }
         return new BVirtualPermissionStore(userId).isGranted(packageName, permissionName, declared)
                 ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+    }
+
+    /**
+     * Returns the base protection level from Android's permission registry.
+     * Missing metadata is deliberately treated as unknown, never as normal.
+     */
+    private int getKnownPermissionProtectionLevel(String permissionName) {
+        try {
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            return permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return -1;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return -1;
+        }
     }
 
     /**

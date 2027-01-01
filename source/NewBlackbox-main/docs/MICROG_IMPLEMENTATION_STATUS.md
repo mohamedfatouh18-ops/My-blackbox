@@ -75,5 +75,5 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 
 - Per-user package uninstall now attempts permission cleanup even when the package record or installed-user state is already absent. This covers retry paths after an earlier uninstall removed package data but permission-store persistence failed.
 - Whole-package uninstall now treats a failed virtual permission-store cleanup as an uninstall failure and retains shared package metadata rather than silently reporting complete cleanup.
-- Virtual-user deletion clears the complete per-user permission store after package cleanup, including stale grants for package names no longer present in the package database. User deletion must abort if that store cannot be cleared.
+- Virtual-user deletion keeps ownership of the full permission-store wipe in `BUserManagerService.deleteUser()`, after package cleanup and before user data directories are removed. This also removes stale grants for package names no longer present in the package database; user deletion aborts if the store cannot be cleared.
 - These changes are source-level lifecycle safeguards. Persistence-failure injection and reinstall-after-uninstall runtime tests remain outstanding; no device behavior is claimed.

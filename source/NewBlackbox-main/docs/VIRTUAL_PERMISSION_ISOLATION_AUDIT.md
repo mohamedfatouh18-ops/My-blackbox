@@ -104,3 +104,29 @@ The current routing behavior is important:
 Consequently, the consent implementation must be launched through a verified same-task virtual activity path with the original guest activity token as `resultTo`, and it must be confirmed that the Android framework's internal `@android:requestPermissions:` result channel is preserved end-to-end. A new-task launch or a plain `ProxyActivity` trampoline is not acceptable. Before coding the UI, the implementation must also establish a safe internal component-resolution route for a Bcore-owned consent activity that does not expose that component as an ordinary guest-installed package or fall back to the host Permission Controller.
 
 This source trace narrows the integration design; it does not yet implement or prove the result callback. No runtime test has been performed.
+
+
+### 10. AppOps strict-mode enforcement remains a separate blocker
+
+The current `IAppOpsManagerProxy` implementation was re-read against the strict-isolation policy and the guest process identity APIs.
+
+Confirmed behavior in the current source:
+
+- `invoke` short-circuits every method whose name starts with `check`, `note`, or `start` before attribution repair or the underlying AppOps service is called.
+- The generic integer return helper returns `AppOpsManager.MODE_ALLOWED`; boolean methods return `true`. This affects methods beyond the explicit hook list.
+- The generic `SecurityException` handler also returns the same permissive default, converting a failed host check into an apparent success.
+- Explicit hooks independently return `MODE_ALLOWED` for `noteProxyOperation`, `checkPackage`, `checkOperation`, `checkOperationForDevice`, `noteOperation`, `checkOpNoThrow`, `startOp`, and `startOpNoThrow`.
+- `noteOp` and `noteOpNoThrow` add another special-case audio allow path.
+- None of these branches consults `VirtualizationPolicy.isStrictIsolationEnabled()`, `BActivityThread` guest identity, or `BPackageManagerService.checkVirtualPermission`.
+
+A safe correction cannot simply change every integer result to `MODE_IGNORED`: AppOps methods have different contracts, including void validation methods, boolean queries, structured return values on newer Android releases, and operation-finish calls. A blanket change can also break normal host-side calls because this proxy is installed into the host process's cached AppOps service.
+
+Required implementation constraints:
+
+1. Scope any guest policy to a positively identified initialized guest process and strict mode; preserve host-side behavior outside that scope.
+2. For each AppOps method, identify its exact Android 10 signature and return contract before changing it. In particular, `checkPackage` is a validation operation, not a mode query, and cannot safely be represented by a generic integer default.
+3. Map operation codes to their associated permission only where Android 10 provides a reliable mapping, then check the guest package and virtual user against the virtual permission store. Operations with no safe mapping must fail closed in strict mode.
+4. Do not convert host `SecurityException` into success for guest operations.
+5. Add tests covering guest vs host callers, allowed vs denied virtual grants, invalid package/UID pairs, check/note/start/finish semantics, and API-level return types before enabling strict isolation by default.
+
+No AppOps behavior was changed in this commit because the current generic interception does not provide enough method-specific caller and return-contract guarantees to safely patch it as a one-line default change.

@@ -165,7 +165,11 @@ public class AppSystemEnv {
      */
     public static boolean shouldGrantFakePackageSignaturePermission(
             boolean strictIsolation, String packageName, boolean installedInVirtualUser) {
-        return isGooglePackage(packageName) && (!strictIsolation || installedInVirtualUser);
+        // The compatibility permission is reserved for the virtual GmsCore identity.
+        // GSF, Play Store and arbitrary Google-namespaced packages must not receive it.
+        // The caller must also prove that this exact package is installed in the
+        // active virtual user; host-only presence is never sufficient.
+        return "com.google.android.gms".equals(packageName) && installedInVirtualUser;
     }
 
     /**

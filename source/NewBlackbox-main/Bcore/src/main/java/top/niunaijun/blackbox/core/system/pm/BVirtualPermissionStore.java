@@ -109,7 +109,7 @@ public final class BVirtualPermissionStore {
                 newGrantCount++;
             }
         }
-        if ((long) grants.size() + newGrantCount > MAX_ENTRIES) return false;
+        if (!hasCapacityForNewGrants(grants.size(), newGrantCount)) return false;
 
         Set<String> before = new HashSet<>(grants);
         for (int i = 0; i < permissionNames.length; i++) {
@@ -228,6 +228,12 @@ public final class BVirtualPermissionStore {
             valid = false;
             return false;
         }
+    }
+
+    // Kept package-private so the capacity boundary can be tested without Android storage.
+    static boolean hasCapacityForNewGrants(int currentCount, int newGrantCount) {
+        return currentCount >= 0 && newGrantCount >= 0
+                && (long) currentCount + newGrantCount <= MAX_ENTRIES;
     }
 
     private static String key(String packageName, String permissionName) {

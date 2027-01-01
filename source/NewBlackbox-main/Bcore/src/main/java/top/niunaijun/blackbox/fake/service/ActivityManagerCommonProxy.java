@@ -55,6 +55,11 @@ public class ActivityManagerCommonProxy {
 
             // Runtime permission requests must be brokered before any Google or host-activity
             // routing; otherwise an earlier routing branch could bypass guest consent.
+            if (top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
+                    && top.niunaijun.blackbox.bridge.GuestBridgePlugins.handlePermissionRequestIntent(
+                            intent, StartActivityCompat.getRequestCode(args))) {
+                return 0;
+            }
             if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
                 String[] requestedPermissions = intent.getStringArrayExtra(
                         "android.content.pm.extra.REQUEST_PERMISSIONS_NAMES");
@@ -106,11 +111,6 @@ public class ActivityManagerCommonProxy {
                     || intent.getParcelableExtra("_B_|_target_") != null) {
                 requireExternalLaunchAllowed();
                 return method.invoke(who, args);
-            }
-            if (top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
-                    && top.niunaijun.blackbox.bridge.GuestBridgePlugins.handlePermissionRequestIntent(
-                            intent, StartActivityCompat.getRequestCode(args))) {
-                return 0;
             }
 
             if (ComponentUtils.isRequestInstall(intent)) {

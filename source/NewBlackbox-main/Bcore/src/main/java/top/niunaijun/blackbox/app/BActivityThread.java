@@ -260,15 +260,9 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             service = instantiateService(classLoader, serviceInfo.name);
         } catch (ClassNotFoundException e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services class not found, skipping: " + serviceInfo.name);
-                return null;
-            }
-            e.printStackTrace();
             Slog.e(TAG, "Unable to instantiate service " + serviceInfo.name
-                    + ": " + e.toString());
+                    + " for package " + serviceInfo.packageName
+                    + " in guest classloader " + classLoader, e);
             return null;
         } catch (Exception e) {
             e.printStackTrace();
@@ -295,13 +289,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             service.onCreate();
             return service;
         } catch (Exception e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services service creation failed, skipping: " + serviceInfo.name);
-                return null;
-            }
-            Slog.w(TAG, "Service creation failed, but continuing: " + serviceInfo.name + " - " + e.getMessage());
+            Slog.e(TAG, "Service creation failed for " + serviceInfo.name
+                    + " (package " + serviceInfo.packageName + ")", e);
             return null;
         }
     }
@@ -315,15 +304,9 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             service = (JobService) instantiateService(classLoader, serviceInfo.name);
         } catch (ClassNotFoundException e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services JobService class not found, skipping: " + serviceInfo.name);
-                return null;
-            }
-            e.printStackTrace();
-            Slog.e(TAG, "Unable to create JobService " + serviceInfo.name
-                    + ": " + e.toString());
+            Slog.e(TAG, "Unable to instantiate JobService " + serviceInfo.name
+                    + " for package " + serviceInfo.packageName
+                    + " in guest classloader " + classLoader, e);
             return null;
         } catch (Exception e) {
             e.printStackTrace();
@@ -351,13 +334,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             service.onBind(null);
             return service;
         } catch (Exception e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services JobService creation failed, skipping: " + serviceInfo.name);
-                return null;
-            }
-            Slog.w(TAG, "JobService creation failed, but continuing: " + serviceInfo.name + " - " + e.getMessage());
+            Slog.e(TAG, "JobService creation failed for " + serviceInfo.name
+                    + " (package " + serviceInfo.packageName + ")", e);
             return null;
         }
     }

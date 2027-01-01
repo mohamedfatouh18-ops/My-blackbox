@@ -537,7 +537,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     
                 }
 
-                new BVirtualPermissionStore(userId).clearPackage(packageName);
+                BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
                 if (removeApp) {
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
@@ -566,7 +566,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                         onPackageUninstalled(packageName, true, userId);
                     }
                 for (Integer userId : ps.getUserIds()) {
-                    new BVirtualPermissionStore(userId).clearPackage(packageName);
+                    BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
                 }
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
@@ -631,7 +631,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         if (protectionLevel != PermissionInfo.PROTECTION_DANGEROUS) {
             return PackageManager.PERMISSION_DENIED;
         }
-        return new BVirtualPermissionStore(userId).isGranted(packageName, permissionName, declared)
+        return BVirtualPermissionStore.forUser(userId).isGranted(packageName, permissionName, declared)
                 ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
     }
 
@@ -666,7 +666,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         if (!declared.contains(permissionName) || !isGrantableRuntimePermission(permissionName)) {
             return false;
         }
-        return new BVirtualPermissionStore(userId).grant(packageName, permissionName, declared);
+        return BVirtualPermissionStore.forUser(userId).grant(packageName, permissionName, declared);
     }
 
     /**
@@ -689,7 +689,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     public boolean revokeVirtualPermission(String packageName, String permissionName, int userId) {
         if (packageName == null || permissionName == null) return false;
-        return new BVirtualPermissionStore(userId).revoke(packageName, permissionName);
+        return BVirtualPermissionStore.forUser(userId).revoke(packageName, permissionName);
     }
 
     @Override

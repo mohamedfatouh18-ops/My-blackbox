@@ -1,6 +1,5 @@
 package top.niunaijun.blackboxa.view.setting
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -81,12 +80,13 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
         Thread {
             var temp: File? = null
             try {
-                temp = File.createTempFile("gms-import-", ".apk", cacheDir)
+                val apkFile = File.createTempFile("gms-import-", ".apk", cacheDir)
+                temp = apkFile
                 contentResolver.openInputStream(uri).use { input ->
                     requireNotNull(input) { "Cannot read selected APK." }
-                    FileOutputStream(temp).use { output -> input.copyTo(output) }
+                    FileOutputStream(apkFile).use { output -> input.copyTo(output) }
                 }
-                val info = packageManager.getPackageArchiveInfo(temp.absolutePath, 0)
+                val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
                     ?: throw IllegalArgumentException("The selected file is not a valid APK.")
                 require(info.packageName == expected.packageName) {
                     "Wrong APK. Expected ${expected.packageName}, found ${info.packageName}."
@@ -95,7 +95,7 @@ class GoogleServicesSetupActivity : AppCompatActivity() {
                 require(minSdk <= android.os.Build.VERSION.SDK_INT) {
                     "This APK requires Android API $minSdk; this device provides API ${android.os.Build.VERSION.SDK_INT}."
                 }
-                val result = BlackBoxCore.get().installPackageAsUser(Uri.fromFile(temp), 0)
+                val result = BlackBoxCore.get().installPackageAsUser(Uri.fromFile(apkFile), 0)
                 if (!result.success) throw IllegalStateException(result.msg ?: "Virtual installation failed.")
                 main.post {
                     index++

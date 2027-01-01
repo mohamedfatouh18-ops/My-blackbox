@@ -67,4 +67,24 @@ public class AppSystemEnvTest {
                 false, "com.example.app", true));
     }
 
+    @Test
+    public void signingCertificateCollectionsRequireExactSetEquality() {
+        byte[] a = new byte[]{1, 2};
+        byte[] b = new byte[]{3, 4};
+        byte[] c = new byte[]{5, 6};
+        assertTrue(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[][]{a, b}, new byte[][]{b, a}));
+        assertFalse(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[][]{a, b}, new byte[][]{a, c}));
+        assertFalse(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[][]{a}, new byte[][]{a, b}));
+        assertFalse(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[][]{a}, null));
+        assertFalse(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[][]{a}, new byte[][]{null}));
+        assertFalse(AppSystemEnv.areSigningCertificateSetsEqual(
+                new byte[0][], new byte[0][]));
+    }
+
+
 }

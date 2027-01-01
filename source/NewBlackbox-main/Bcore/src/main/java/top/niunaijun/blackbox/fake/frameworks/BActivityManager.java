@@ -97,6 +97,16 @@ public class BActivityManager extends BlackManager<IBActivityManagerService> {
         }
     }
 
+    public boolean cancelGuestPermissionRequest(String requestId) {
+        try {
+            IBActivityManagerService service = getService();
+            return service != null && service.cancelGuestPermissionRequest(requestId);
+        } catch (RemoteException error) {
+            Slog.e(TAG, "cancelGuestPermissionRequest failed", error);
+            return false;
+        }
+    }
+
     public boolean completeGuestPermissionRequest(String requestId, int[] grantResults) {
         try {
             IBActivityManagerService service = getService();

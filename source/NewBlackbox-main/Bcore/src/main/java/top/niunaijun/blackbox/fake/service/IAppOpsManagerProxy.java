@@ -3,9 +3,9 @@ package top.niunaijun.blackbox.fake.service;
 import android.content.Context;
 import android.os.IBinder;
 
+import black.android.app.BRAppOpsManager;
 import black.android.os.BRServiceManager;
 import black.com.android.internal.app.BRIAppOpsServiceStub;
-import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
 
 /**
@@ -33,6 +33,16 @@ public class IAppOpsManagerProxy extends BinderInvocationStub {
 
     @Override
     protected void inject(Object baseInvocation, Object proxyInvocation) {
+        if (BRAppOpsManager.get(null)._check_mService() != null) {
+            android.app.AppOpsManager manager =
+                    (android.app.AppOpsManager) top.niunaijun.blackbox.BlackBoxCore.getContext()
+                            .getSystemService(Context.APP_OPS_SERVICE);
+            try {
+                BRAppOpsManager.get(manager)._set_mService(getProxyInvocation());
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
         replaceSystemService(Context.APP_OPS_SERVICE);
     }
 

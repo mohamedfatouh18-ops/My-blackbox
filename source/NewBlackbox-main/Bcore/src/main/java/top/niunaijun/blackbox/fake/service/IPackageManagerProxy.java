@@ -801,23 +801,10 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return PackageManager.PERMISSION_DENIED;
             }
 
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting audio permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (packageName != null && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
-                args[1] = BlackBoxCore.getHostPkg();
+            if (packageName != null
+                    && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+                return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                        .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
             }
             return method.invoke(who, args);
         }
@@ -845,23 +832,10 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return PackageManager.PERMISSION_DENIED;
             }
 
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting audio permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (packageName != null && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
-                args[1] = BlackBoxCore.getHostPkg();
+            if (packageName != null
+                    && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+                return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                        .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
             }
             return method.invoke(who, args);
         }

@@ -230,6 +230,14 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String packageName = (String) args[0];
             byte[] certificate = (byte[]) args[1];
             int certificateType = MethodParameterUtils.toInt(args[2]);
+            // Android defines RAW_X509 (0) and SHA256 (1) certificate inputs.
+            // Unknown types must not fall through to host data in strict guest mode.
+            if (certificateType != 0 && certificateType != 1) {
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                        && isGuestInitiatedCall()) return false;
+                return method.invoke(who, args);
+            }
+            if (certificate == null) return false;
             int userId = BActivityThread.getUserId();
             boolean installedVirtual = BlackBoxCore.getBPackageManager().isInstalled(packageName, userId);
             if (installedVirtual) {

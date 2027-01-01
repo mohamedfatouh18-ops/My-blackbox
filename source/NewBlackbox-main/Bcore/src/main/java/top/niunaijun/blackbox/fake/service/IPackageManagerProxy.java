@@ -803,8 +803,17 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
             if (packageName != null
                     && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
-                return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
-                        .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                            .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                }
+                // Compatibility mode preserves legacy host-backed behavior until strict
+                // mode has a complete guest permission request and consent UI.
+                if (isAudioPermission(permission) || isStorageOrMediaPermission(permission)
+                        || isNotificationOrXiaomiPermission(permission)) {
+                    return PackageManager.PERMISSION_GRANTED;
+                }
+                args[1] = BlackBoxCore.getHostPkg();
             }
             return method.invoke(who, args);
         }
@@ -834,8 +843,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
             if (packageName != null
                     && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
-                return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
-                        .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                            .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                }
+                // Preserve compatibility-mode behavior; strict mode is guest-scoped.
+                if (isAudioPermission(permission) || isStorageOrMediaPermission(permission)
+                        || isNotificationOrXiaomiPermission(permission)) {
+                    return PackageManager.PERMISSION_GRANTED;
+                }
+                args[1] = BlackBoxCore.getHostPkg();
             }
             return method.invoke(who, args);
         }

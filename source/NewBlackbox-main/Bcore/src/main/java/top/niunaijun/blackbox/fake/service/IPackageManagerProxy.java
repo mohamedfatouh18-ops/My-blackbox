@@ -180,6 +180,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String packageName = (String) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
 
+            if (AppSystemEnv.shouldBlockHostPackageMetadata(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "BLOCKED",
+                            "getPackageInfo_host_container_metadata,flags=" + flags);
+                }
+                return null;
+            }
+
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flags, BlackBoxCore.getUserId());
             if (packageInfo != null) {
                 if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()
@@ -384,6 +394,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String packageName = (String) args[0];
 
             int flags = MethodParameterUtils.toInt(args[1]);
+
+            if (AppSystemEnv.shouldBlockHostPackageMetadata(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "BLOCKED",
+                            "getApplicationInfo_host_container_metadata,flags=" + flags);
+                }
+                return null;
+            }
 
             ApplicationInfo applicationInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, flags, BlackBoxCore.getUserId());
             if (applicationInfo != null) {

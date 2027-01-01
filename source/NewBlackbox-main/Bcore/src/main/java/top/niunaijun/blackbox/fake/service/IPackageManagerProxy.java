@@ -184,8 +184,8 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (packageInfo != null) {
                 if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()
                         && (flags & (PackageManager.GET_SIGNATURES | 0x08000000)) != 0) {
-                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "SPOOFED",
-                            "getPackageInfo_signature_query,flags=" + flags);
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "VIRTUAL",
+                            "virtual_package_info_signature_query; no signature spoofing,flags=" + flags);
                 }
                 boolean bridgePermPolicy = top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
                         && top.niunaijun.blackbox.bridge.GuestBridgePlugins.hasPermissionPolicy();
@@ -635,8 +635,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return bridgeOverride;
             }
             if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
-                    && AppSystemEnv.isGooglePackage(packageName)) {
+                    && AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    packageName,
+                    AppSystemEnv.isVirtualGooglePackageInstalled(packageName, BActivityThread.getUserId()))) {
                 return PackageManager.PERMISSION_GRANTED;
+            }
+            if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
+                    && top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                return PackageManager.PERMISSION_DENIED;
             }
 
             if (isAudioPermission(permission)) {

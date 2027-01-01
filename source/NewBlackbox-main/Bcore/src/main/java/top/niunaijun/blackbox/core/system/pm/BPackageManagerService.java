@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
 import android.content.pm.PackageParser;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
@@ -625,6 +626,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
     }
 
+    /**
+     * Records an explicit guest consent only for Android dangerous runtime permissions.
+     * Unknown, normal, signature, privileged and other special permissions are rejected
+     * until a separate policy/consent path exists. Classification is fail-closed.
+     */
     public boolean grantVirtualPermission(String packageName, String permissionName, int userId) {
         if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
             return false;
@@ -632,7 +638,28 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
         if (info == null || info.requestedPermissions == null) return false;
         Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        if (!declared.contains(permissionName) || !isGrantableRuntimePermission(permissionName)) {
+            return false;
+        }
         return new BVirtualPermissionStore(userId).grant(packageName, permissionName, declared);
+    }
+
+    /**
+     * Only permissions known to the Android host as dangerous runtime permissions
+     * can enter this explicit-grant path. This is classification, not host consent:
+     * no host permission is requested or granted here.
+     */
+    private boolean isGrantableRuntimePermission(String permissionName) {
+        try {
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            return (permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
+                    == PermissionInfo.PROTECTION_DANGEROUS;
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return false;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return false;
+        }
     }
 
     public boolean revokeVirtualPermission(String packageName, String permissionName, int userId) {

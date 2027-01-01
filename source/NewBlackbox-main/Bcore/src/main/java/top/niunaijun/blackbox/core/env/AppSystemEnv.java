@@ -109,6 +109,10 @@ public class AppSystemEnv {
         if (!isGooglePackage(packageName)) {
             return false;
         }
+        // Strict mode must never silently expose a matching Google package from the host.
+        if (VirtualizationPolicy.isStrictIsolationEnabled()) {
+            return false;
+        }
         return !isVirtualGooglePackageInstalled(packageName, userId);
     }
 

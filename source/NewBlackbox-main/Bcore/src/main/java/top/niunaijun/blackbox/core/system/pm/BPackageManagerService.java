@@ -548,8 +548,19 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
                 } else {
+                    // Keep the previous in-memory state if the AtomicFile commit fails.
+                    // The data directory is already removed, but a retained package
+                    // record lets cleanup be retried without losing package metadata.
+                    BPackageUserState previousState = ps.userState.get(userId);
                     ps.removeUser(userId);
-                    ps.save();
+                    if (!ps.save()) {
+                        if (previousState != null) {
+                            ps.userState.put(userId, previousState);
+                        }
+                        Slog.e(TAG, "Unable to persist package state removal for "
+                                + packageName + " userId=" + userId);
+                        return false;
+                    }
                 }
                 onPackageUninstalled(packageName, removeApp, userId);
                 return true;

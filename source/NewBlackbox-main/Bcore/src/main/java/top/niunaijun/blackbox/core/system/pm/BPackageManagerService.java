@@ -711,6 +711,32 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
     }
 
     /**
+     * Validates a complete runtime-permission request before it enters the guest consent broker.
+     * Every requested permission must be declared by the guest package and classified as
+     * dangerous by the host permission registry. Unknown and special permissions fail closed.
+     */
+    public boolean areDeclaredGrantableRuntimePermissions(String packageName,
+                                                          String[] permissionNames,
+                                                          int userId) {
+        if (packageName == null || permissionNames == null || permissionNames.length == 0
+                || permissionNames.length > 32 || !isInstalled(packageName, userId)) {
+            return false;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) return false;
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        Set<String> seen = new HashSet<>();
+        for (String permissionName : permissionNames) {
+            if (permissionName == null || !seen.add(permissionName)
+                    || !declared.contains(permissionName)
+                    || !isGrantableRuntimePermission(permissionName)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Records an explicit guest consent only for Android dangerous runtime permissions.
      * Unknown, normal, signature, privileged and other special permissions are rejected
      * until a separate policy/consent path exists. Classification is fail-closed.

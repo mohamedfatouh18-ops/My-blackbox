@@ -430,10 +430,17 @@ public class BActivityThread extends IBActivityThread.Stub {
                 StrictModeCompat.disableDeathOnFileUriExposure();
             }
         }
+        // Configure WebView storage before the guest Application or any Provider is created.
+        // Android requires this to happen before the first WebView initialization in the process.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                WebView.setDataDirectorySuffix(getUserId() + ":" + packageName + ":" + processName);
-            } catch (Throwable ignored) {
+                String webViewSuffix = ("bb_u" + getUserId() + "_" + packageName + "_" + processName)
+                        .replaceAll("[^A-Za-z0-9_-]", "_");
+                WebView.setDataDirectorySuffix(webViewSuffix);
+                Slog.i(TAG, "WebView data directory isolated for guest process: " + webViewSuffix);
+            } catch (Throwable error) {
+                Slog.e(TAG, "Unable to configure isolated WebView data directory for "
+                        + packageName + "/" + processName, error);
             }
         }
 

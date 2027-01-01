@@ -184,7 +184,9 @@ public class PackageManagerCompat {
                 for (int i = 0; i < N; i++) {
                     final String perm = p.requestedPermissions.get(i);
                     pi.requestedPermissions[i] = perm;
-                    pi.requestedPermissionsFlags[i] = PackageInfo.REQUESTED_PERMISSION_GRANTED;
+                    pi.requestedPermissionsFlags[i] = isVirtualPermissionGranted(
+                            p.packageName, perm, userId)
+                            ? PackageInfo.REQUESTED_PERMISSION_GRANTED : 0;
                 }
             }
         }
@@ -214,6 +216,30 @@ public class PackageManagerCompat {
             }
         }
         return pi;
+    }
+
+    /**
+     * Reports the virtual user's effective install/runtime grant state without
+     * granting or consulting permissions on the host package. Unknown, signature,
+     * privileged and special permissions fail closed.
+     */
+    private static boolean isVirtualPermissionGranted(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null) return false;
+        try {
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            int protection = permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+            if (protection == PermissionInfo.PROTECTION_NORMAL) return true;
+            if (protection != PermissionInfo.PROTECTION_DANGEROUS) return false;
+            Set<String> declared = new HashSet<>();
+            declared.add(permissionName);
+            return BVirtualPermissionStore.forUser(userId)
+                    .isGranted(packageName, permissionName, declared);
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return false;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return false;
+        }
     }
 
     public static ActivityInfo generateActivityInfo(BPackage.Activity a, int flags, BPackageUserState state, int userId) {

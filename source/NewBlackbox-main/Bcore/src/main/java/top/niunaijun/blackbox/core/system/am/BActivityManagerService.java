@@ -206,13 +206,11 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         GuestPermissionRequestStore.PendingRequest request = null;
         synchronized (mUserSpace) {
             for (UserSpace space : mUserSpace.values()) {
-                request = space.mGuestPermissionRequests.consumeForHost(requestId);
+                request = space.mGuestPermissionRequests.consumeForHost(requestId, grantResults.length);
                 if (request != null) break;
             }
         }
-        if (request == null || request.permissionNames.length != grantResults.length) {
-            return false;
-        }
+        if (request == null) return false;
 
         ProcessRecord owner = (ProcessRecord) request.ownerProcess;
         if (owner == null || owner.bActivityThread == null || owner.pid <= 0
@@ -225,6 +223,22 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
                     request.activityToken, owner, request.packageName)) {
                 return false;
             }
+        }
+        android.content.pm.PackageInfo guestPackage = mPms.getPackageInfo(
+                request.packageName, android.content.pm.PackageManager.GET_PERMISSIONS, request.userId);
+        if (guestPackage == null || guestPackage.requestedPermissions == null) return false;
+        java.util.Set<String> declared = new java.util.HashSet<>(
+                java.util.Arrays.asList(guestPackage.requestedPermissions));
+        for (String permissionName : request.permissionNames) {
+            if (!declared.contains(permissionName)) return false;
+        }
+        if (!mPms.areDeclaredGrantableRuntimePermissions(request.packageName,
+                request.permissionNames, request.userId)) return false;
+        if (!top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore.forUser(request.userId)
+                .applyDecisions(request.packageName, request.copyPermissionNames(),
+                        grantResults.clone(), declared)) {
+            Slog.e(TAG, "Unable to persist guest permission decision; result not dispatched");
+            return false;
         }
         try {
             owner.bActivityThread.dispatchPermissionRequestResult(request.activityToken,

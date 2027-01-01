@@ -126,3 +126,12 @@ Therefore comparing `AppConfig.uid` to the virtual package-manager UID would rej
 ### Verification boundary
 
 The source trace and correction are committed. No compile, automated test, APK build, or device execution has yet been performed. This correction fixes the UID namespace comparison; it does not make the resolver an OS security boundary or justify wiring it into AppOps without method-specific contract tests.
+
+
+## Fail-open exception handling removed
+
+The generic `invoke` fallback no longer converts a caught `SecurityException` or other `Exception` into a fabricated permissive return value. It now logs and rethrows the original failure. This prevents an underlying AppOps failure from being silently reported as `MODE_ALLOWED` or `true`.
+
+This is a narrow fail-open correction only. It does **not** remove the earlier prefix-based `check/note/start` bypass, does not repair the explicit permissive method hooks, and does not implement virtual permission evaluation. Those remain unresolved and must not be described as fixed. The explicit `FinishOp` hook and generic `finish*` behavior also still require method-specific lifecycle work.
+
+Verification remains source/commit-level until the Android CI job completes successfully and runtime behavior is tested.

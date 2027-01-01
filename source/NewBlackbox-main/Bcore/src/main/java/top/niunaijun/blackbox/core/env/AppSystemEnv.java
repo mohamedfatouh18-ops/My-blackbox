@@ -62,15 +62,25 @@ public class AppSystemEnv {
         return sSystemPackages.contains(packageName) || isHostGooglePackage(packageName);
     }
 
+    /**
+     * In strict isolation, Google package lookups must never fall through to the host.
+     * The virtual resolver is always queried first; this predicate only controls the
+     * fallback after that virtual lookup has returned no result.
+     */
+    public static boolean shouldBlockHostGooglePackageFallback(boolean strictIsolation, String packageName) {
+        return strictIsolation && isGooglePackage(packageName);
+    }
+
     public static boolean shouldBlockHostGoogleFallback(Intent intent, int userId) {
-        if (!VirtualizationPolicy.isStrictIsolationEnabled() || intent == null) {
+        if (intent == null) {
             return false;
         }
         Intent target = intent.getComponent() == null && intent.getSelector() != null
                 ? intent.getSelector() : intent;
         ComponentName component = target.getComponent();
         String packageName = component == null ? target.getPackage() : component.getPackageName();
-        return isGooglePackage(packageName) && !isVirtualGooglePackageInstalled(packageName, userId);
+        return shouldBlockHostGooglePackageFallback(
+                VirtualizationPolicy.isStrictIsolationEnabled(), packageName);
     }
 
     /**
@@ -96,9 +106,9 @@ public class AppSystemEnv {
     }
 
     public static boolean shouldBlockHostGoogleProviderFallback(String authority, int userId) {
+        // Provider resolution is virtual-first. If it misses, never expose a host Google provider.
         return VirtualizationPolicy.isStrictIsolationEnabled()
-                && isGoogleProviderAuthority(authority)
-                && !isVirtualGooglePackageInstalled(providerPackageForAuthority(authority), userId);
+                && isGoogleProviderAuthority(authority);
     }
 
     private static String providerPackageForAuthority(String authority) {

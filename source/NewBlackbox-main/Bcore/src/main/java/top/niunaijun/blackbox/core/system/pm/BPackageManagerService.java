@@ -533,8 +533,13 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 boolean removeApp = ps.getUserState().size() <= 1;
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
                 int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, removeApp, userId);
+                // Keep the virtual package state and its grants intact when the
+                // installer reports failure; otherwise a failed uninstall could
+                // leave an installed guest with its permission state erased.
                 if (i < 0) {
-                    
+                    Slog.e(TAG, "uninstallPackageAsUser failed for " + packageName
+                            + " userId=" + userId + " result=" + i);
+                    return;
                 }
 
                 BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
@@ -558,16 +563,21 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                    for (Integer userId : ps.getUserIds()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, userId);
+                boolean uninstallFailed = false;
+                for (Integer userId : new ArrayList<>(ps.getUserIds())) {
+                    int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
+                    if (i < 0) {
+                        uninstallFailed = true;
+                        Slog.e(TAG, "uninstallPackage failed for " + packageName
+                                + " userId=" + userId + " result=" + i);
+                        continue;
                     }
-                for (Integer userId : ps.getUserIds()) {
                     BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
+                    onPackageUninstalled(packageName, true, userId);
                 }
+                // Do not remove the shared package record if any user's uninstall
+                // failed; the remaining installation still needs valid metadata.
+                if (uninstallFailed) return;
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }

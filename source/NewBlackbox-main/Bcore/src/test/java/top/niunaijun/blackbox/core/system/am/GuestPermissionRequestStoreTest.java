@@ -71,6 +71,23 @@ public class GuestPermissionRequestStoreTest {
     }
 
     @Test
+    public void hostCompletionConsumesOpaqueRequestExactlyOnce() {
+        GuestPermissionRequestStore store = new GuestPermissionRequestStore();
+        Object owner = new Object();
+        IBinder token = new Binder();
+        String id = store.register(owner, token, 3, "guest.pkg", null, 9,
+                new String[]{"android.permission.CAMERA"});
+
+        assertNotNull(id);
+        GuestPermissionRequestStore.PendingRequest completed = store.consumeForHost(id);
+        assertNotNull(completed);
+        assertSame(owner, completed.ownerProcess);
+        assertSame(token, completed.activityToken);
+        assertNull(store.consumeForHost(id));
+        assertEquals(0, store.size());
+    }
+
+    @Test
     public void rejectsInvalidAndOversizedRequests() {
         GuestPermissionRequestStore store = new GuestPermissionRequestStore();
         Object process = new Object();

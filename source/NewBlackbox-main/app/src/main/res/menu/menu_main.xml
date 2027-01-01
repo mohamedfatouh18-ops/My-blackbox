@@ -10,7 +10,7 @@
 
     <item
             android:id="@+id/main_google_services"
-            android:title="Google services setup"
+            android:title="@string/google_services_setup"
             app:showAsAction="never" />
 
     <item

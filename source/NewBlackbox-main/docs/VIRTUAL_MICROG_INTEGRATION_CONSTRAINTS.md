@@ -26,6 +26,10 @@ The upstream release notes distinguish Huawei builds from ordinary custom-ROM bu
 - This flow does not download or bundle proprietary Google APKs.
 - The existing `GmsBridge` is New Black Box's embedded Google-auth compatibility implementation. It is not upstream microG GmsCore.
 - No complete guest-only signature-spoofing implementation or upstream microG integration is claimed at this point.
+- Virtual `getPackageInfo` signing metadata is now sourced from the parsed virtual APK record (`BPackage.mSignatures`) only; it no longer asks the host PackageManager for a same-named package and no longer accepts the app-metadata `fake-signature` override.
+- Guest `checkSignatures` and `hasSigningCertificate` calls are routed through virtual package records for installed guest packages. These checks compare real APK signer bytes / SHA-256 digests; they do not impersonate Google's production certificate.
+- Current limitation: the virtual `SigningDetails` parcel model retains signer signatures but not the complete signing-certificate lineage / rotation proof. Apps depending on proof-of-rotation may therefore see incomplete signing metadata. This must be fixed and tested before claiming full Android signing API compatibility.
+- These source changes have not yet been validated by a successful CI build or on-device test.
 - The current `FAKE_PACKAGE_SIGNATURE` compatibility permission gate is not signature spoofing: in strict mode it is granted only when the matching Google component is installed for that virtual user. Virtual `getPackageInfo` still reports the APK's actual package signature; it does not synthesize Google's production signing certificate.
 - In strict isolation, Google activity/service/receiver/provider resolution must stay virtual-first and must never fall through to matching host Google components when the virtual lookup misses.
 - The host device's signature policy must remain untouched. Do not add root, bootloader-unlock, system-partition, or host-framework patch requirements to the normal app flow.

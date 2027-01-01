@@ -86,3 +86,21 @@ In this repository, `BaseInstrumentationDelegate` already overrides the `execSta
 The Bcore manifest has no dedicated guest permission request activity today. The existing `ProxyActivity` is a guest activity trampoline, not a permission consent screen. A safe implementation still needs to prove how an internal consent UI can be launched through the virtual activity manager and how its result Intent reaches the original guest Activity. It must preserve Android's expected result extra names and cancellation semantics, and must not accidentally launch the host Permission Controller.
 
 Do not add a dialog directly inside the PackageManager hook. The next implementation should be built around the confirmed `execStartActivity` interception point and the Android 10 intent/result contract, after validating the repository's proxy-activity result routing.
+
+
+### 9. Activity result routing audit: internal consent UI cannot use the ordinary proxy trampoline
+
+A follow-up source trace inspected `BActivityManagerService.startActivityAms`, `ActivityStack.startActivityLocked`, `ActivityStack.startActivityInSourceTask`, `ActivityStack.realStartActivityLocked`, `ActivityRecord`, and `ProxyActivity`.
+
+The current routing behavior is important:
+
+- `BActivityManagerService.startActivityAms` forwards `resultTo`, `resultWho`, and `requestCode` into `ActivityStack.startActivityLocked`.
+- `ActivityStack.startActivityLocked` resolves `resultTo` to a source `ActivityRecord`. If no matching record exists for that virtual user, it deliberately clears `resultTo`.
+- When the launch stays in the source task, `startActivityInSourceTask` calls `realStartActivityLocked` and forwards `resultTo`, `resultWho`, and `requestCode` to the Android activity manager. This is the existing path that can preserve an activity result.
+- When the launch goes through `startActivityInNewTaskLocked`, it creates a shadow intent and calls the host context's `startActivity`. That path does not forward `resultWho` or `requestCode` and cannot be used as an assumed result-preserving consent launch.
+- `ActivityRecord` stores `resultTo`, but the inspected class alone does not implement a result callback.
+- `ProxyActivity` immediately finishes and starts its target with ordinary `startActivity`; it is a launch trampoline, not a result relay, and must not be repurposed as the permission consent activity without additional result handling.
+
+Consequently, the consent implementation must be launched through a verified same-task virtual activity path with the original guest activity token as `resultTo`, and it must be confirmed that the Android framework's internal `@android:requestPermissions:` result channel is preserved end-to-end. A new-task launch or a plain `ProxyActivity` trampoline is not acceptable. Before coding the UI, the implementation must also establish a safe internal component-resolution route for a Bcore-owned consent activity that does not expose that component as an ordinary guest-installed package or fall back to the host Permission Controller.
+
+This source trace narrows the integration design; it does not yet implement or prove the result callback. No runtime test has been performed.

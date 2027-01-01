@@ -269,3 +269,51 @@ or stale host registrations.
 
 No code change is made here: the current installer contract and rollback behavior
 must be inspected before deciding which state can safely be committed or retried.
+
+## Installer executor ordering and partial filesystem removal (2027-01-02)
+
+Inspection of the concrete installer executors narrows the failure analysis:
+
+- `BPackageInstallerService.uninstallPackageAsUser` runs
+  `RemoveAppExecutor` first when the package is being removed for its final
+  user, then runs `RemoveUserExecutor`.
+- `RemoveAppExecutor` recursively deletes the shared app-code directory and
+  reports failure if the directory still exists.
+- `RemoveUserExecutor` recursively deletes the user's credential-encrypted,
+  device-encrypted, and external data directories, then reports failure if any
+  of those paths still exists.
+- The executor chain stops at the first non-zero result. It does not restore
+  files already deleted by an earlier executor.
+
+This confirms that uninstall can be partially destructive even when the
+installer returns failure. For a final-user uninstall, app code may already
+have been removed before a user-data deletion failure is returned. For a
+non-final user uninstall, user data may have been removed successfully before
+a later permission-store or package-settings persistence failure in the caller.
+
+The current code therefore cannot safely treat a failed uninstall as a fully
+rolled-back operation. Nor can it safely restore the installed flag merely
+because the package settings file still contains it: the underlying data or
+shared code may already be gone.
+
+### Required recovery design
+
+A robust fix needs a durable per-package/per-user uninstall state (or an
+equivalent transaction journal) written before destructive filesystem work.
+Startup and receiver registration must recognize an uninstall-in-progress
+state and avoid launching or registering that user until recovery completes.
+Recovery should be idempotent and distinguish final-user shared-code removal
+from per-user data removal. Only after filesystem cleanup, permission cleanup,
+and package-state persistence have reached a consistent terminal state should
+the uninstall be reported complete and manifest registrations be removed.
+
+This design also needs explicit policy for failed final-user removal: retain a
+recoverable package record and reinstall/restore code from a trusted APK, or
+finish removal. The current source does not provide enough transactional
+machinery to choose silently between those outcomes.
+
+No implementation change is made in this review. Introducing a journal touches
+package persistence, installer ordering, startup recovery, and broadcast
+registration; a partial one-file fix could make the inconsistent state worse.
+Add fault-injection tests at each executor and each persistence boundary before
+shipping such a change.

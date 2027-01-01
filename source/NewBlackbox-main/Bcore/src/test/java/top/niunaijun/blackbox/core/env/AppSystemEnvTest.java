@@ -16,4 +16,14 @@ public class AppSystemEnvTest {
         assertFalse(AppSystemEnv.isGooglePackage("top.niunaijun.blackbox"));
         assertFalse(AppSystemEnv.isGooglePackage(null));
     }
+    @Test
+    public void recognizesGoogleProviderAuthoritiesOnly() {
+        assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gms.chimera"));
+        assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gsf.gservices"));
+        assertTrue(AppSystemEnv.isGoogleProviderAuthority("com.android.vending"));
+        assertFalse(AppSystemEnv.isGoogleProviderAuthority("com.example.provider"));
+        assertFalse(AppSystemEnv.isGoogleProviderAuthority("com.google.android.gms.evil.other"));
+        assertFalse(AppSystemEnv.isGoogleProviderAuthority(null));
+    }
+
 }

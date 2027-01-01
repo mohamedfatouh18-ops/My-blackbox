@@ -1350,6 +1350,51 @@ public class BActivityThread extends IBActivityThread.Stub {
     }
 
     @Override
+    public void dispatchPermissionRequestResult(final IBinder activityToken,
+                                                final String resultWho,
+                                                final int requestCode,
+                                                final String[] permissionNames,
+                                                final int[] grantResults) {
+        if (activityToken == null || permissionNames == null || grantResults == null
+                || permissionNames.length == 0 || permissionNames.length != grantResults.length
+                || permissionNames.length > 32) {
+            return;
+        }
+        final String[] names = permissionNames.clone();
+        final int[] results = grantResults.clone();
+        for (int result : results) {
+            if (result != PackageManager.PERMISSION_GRANTED
+                    && result != PackageManager.PERMISSION_DENIED) return;
+        }
+        mH.post(() -> {
+            try {
+                Map<IBinder, Object> activities =
+                        BRActivityThread.get(BlackBoxCore.mainThread()).mActivities();
+                Object clientRecord = activities != null ? activities.get(activityToken) : null;
+                if (clientRecord == null) {
+                    Slog.w(TAG, "Permission result dropped: guest activity token is no longer live");
+                    return;
+                }
+                Activity activity = getActivityByToken(activityToken);
+                if (activity == null) {
+                    Slog.w(TAG, "Permission result dropped: guest Activity instance not found");
+                    return;
+                }
+                Intent resultData = new Intent();
+                resultData.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_NAMES, names);
+                resultData.putExtra(PackageManager.EXTRA_REQUEST_PERMISSIONS_RESULTS, results);
+                Method dispatch = Activity.class.getDeclaredMethod("dispatchActivityResult",
+                        String.class, int.class, int.class, Intent.class, String.class);
+                dispatch.setAccessible(true);
+                dispatch.invoke(activity, resultWho, requestCode, Activity.RESULT_OK,
+                        resultData, "GuestPermissionBroker");
+            } catch (Throwable error) {
+                Slog.e(TAG, "Unable to dispatch guest runtime permission result", error);
+            }
+        });
+    }
+
+    @Override
     public void scheduleReceiver(ReceiverData data) throws RemoteException {
         if (!isInit()) {
             bindApplication();

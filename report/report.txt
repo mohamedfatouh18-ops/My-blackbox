@@ -1,0 +1,822 @@
+== BASIC ==
+package top.niunaijun.blackbox version 4.9.9
+minSdk 21 targetSdk 28
+
+== PERMISSIONS ==
+android.hardware.usb.host
+android.permission.ACCESS_BACKGROUND_LOCATION
+android.permission.ACCESS_CACHE_FILESYSTEM
+android.permission.ACCESS_COARSE_LOCATION
+android.permission.ACCESS_DOWNLOAD_MANAGER
+android.permission.ACCESS_FINE_LOCATION
+android.permission.ACCESS_GPS
+android.permission.ACCESS_LOCATION_EXTRA_COMMANDS
+android.permission.ACCESS_MEDIA_LOCATION
+android.permission.ACCESS_NETWORK_STATE
+android.permission.ACCESS_WIFI_STATE
+android.permission.ACCESS_WIMAX_STATE
+android.permission.ACCOUNT_MANAGER
+android.permission.ACTIVITY_RECOGNITION
+android.permission.AUTHENTICATE_ACCOUNTS
+android.permission.BATTERY_STATS
+android.permission.BIND_APPWIDGET
+android.permission.BIND_DIRECTORY_SEARCH
+android.permission.BIND_VPN_SERVICE
+android.permission.BLUETOOTH
+android.permission.BLUETOOTH_ADMIN
+android.permission.BLUETOOTH_ADVERTISE
+android.permission.BLUETOOTH_CONNECT
+android.permission.BLUETOOTH_SCAN
+android.permission.BODY_SENSORS
+android.permission.BODY_SENSORS_BACKGROUND
+android.permission.BROADCAST_SMS
+android.permission.BROADCAST_STICKY
+android.permission.BROADCAST_WAP_PUSH
+android.permission.CALL_PHONE
+android.permission.CAMERA
+android.permission.CHANGE_CONFIGURATION
+android.permission.CHANGE_NETWORK_STATE
+android.permission.CHANGE_WIFI_MULTICAST_STATE
+android.permission.CHANGE_WIFI_STATE
+android.permission.CHANGE_WIMAX_STATE
+android.permission.CLEAR_APP_CACHE
+android.permission.CLEAR_APP_USER_DATA
+android.permission.DELETE_PACKAGES
+android.permission.DEVICE_POWER
+android.permission.DISABLE_KEYGUARD
+android.permission.DOWNLOAD_WITHOUT_NOTIFICATION
+android.permission.EXPAND_STATUS_BAR
+android.permission.FLASHLIGHT
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_MICROPHONE
+android.permission.FOREGROUND_SERVICE_SPECIAL_USE
+android.permission.GET_ACCOUNTS
+android.permission.GET_CLIPS
+android.permission.GET_INTENT_SENDER_INTENT
+android.permission.GET_PACKAGE_SIZE
+android.permission.GET_TASKS
+android.permission.HARDWARE_TEST
+android.permission.INSTALL_PACKAGES
+android.permission.INTERACT_ACROSS_USERS
+android.permission.INTERACT_ACROSS_USERS_FULL
+android.permission.INTERNET
+android.permission.KILL_BACKGROUND_PROCESSES
+android.permission.MANAGE_ACCOUNTS
+android.permission.MANAGE_EXTERNAL_STORAGE
+android.permission.MODIFY_AUDIO_SETTINGS
+android.permission.MOUNT_UNMOUNT_FILESYSTEMS
+android.permission.NEARBY_WIFI_DEVICES
+android.permission.NFC
+android.permission.PACKAGE_USAGE_STATS
+android.permission.PERSISTENT_ACTIVITY
+android.permission.POST_NOTIFICATIONS
+android.permission.PROCESS_OUTGOING_CALLS
+android.permission.QUERY_ADVANCED_PROTECTION_MODE
+android.permission.QUERY_ALL_PACKAGES
+android.permission.READ_APP_BADGE
+android.permission.READ_APP_SPECIFIC_EXTERNAL_STORAGE
+android.permission.READ_CALENDAR
+android.permission.READ_CALL_LOG
+android.permission.READ_CELL_BROADCASTS
+android.permission.READ_CLIPS
+android.permission.READ_CONTACTS
+android.permission.READ_DEVICE_CONFIG
+android.permission.READ_EXTERNAL_STORAGE
+android.permission.READ_INSTALL_SESSIONS
+android.permission.READ_LOGS
+android.permission.READ_MEDIA_AUDIO
+android.permission.READ_MEDIA_AUDIO_USER_SELECTED
+android.permission.READ_MEDIA_AURAL
+android.permission.READ_MEDIA_AURAL_USER_SELECTED
+android.permission.READ_MEDIA_IMAGES
+android.permission.READ_MEDIA_IMAGES_USER_SELECTED
+android.permission.READ_MEDIA_VIDEO
+android.permission.READ_MEDIA_VIDEO_USER_SELECTED
+android.permission.READ_MEDIA_VISUAL
+android.permission.READ_MEDIA_VISUAL_USER_SELECTED
+android.permission.READ_OWNER_DATA
+android.permission.READ_PHONE_NUMBERS
+android.permission.READ_PHONE_STATE
+android.permission.READ_PRECISE_PHONE_STATE
+android.permission.READ_PROFILE
+android.permission.READ_SMS
+android.permission.READ_SOCIAL_STREAM
+android.permission.READ_SYNC_SETTINGS
+android.permission.READ_SYNC_STATS
+android.permission.READ_USER_DICTIONARY
+android.permission.RECEIVE_BOOT_COMPLETED
+android.permission.RECEIVE_MMS
+android.permission.RECEIVE_SMS
+android.permission.RECORD_AUDIO
+android.permission.REORDER_TASKS
+android.permission.REQUEST_INSTALL_PACKAGES
+android.permission.RESTART_PACKAGES
+android.permission.SEND_RESPOND_VIA_MESSAGE
+android.permission.SEND_SMS
+android.permission.SET_TIME
+android.permission.SET_TIME_ZONE
+android.permission.SET_WALLPAPER
+android.permission.SET_WALLPAPER_HINTS
+android.permission.SUBSCRIBED_FEEDS_READ
+android.permission.SUBSCRIBED_FEEDS_WRITE
+android.permission.SYSTEM_ALERT_WINDOW
+android.permission.SYSTEM_OVERLAY_WINDOW
+android.permission.TRANSMIT_IR
+android.permission.UPDATE_APP_OPS_STATS
+android.permission.USE_CREDENTIALS
+android.permission.USE_FINGERPRINT
+android.permission.USE_SIP
+android.permission.VIBRATE
+android.permission.WAKE_LOCK
+android.permission.WRITE_APP_SPECIFIC_EXTERNAL_STORAGE
+android.permission.WRITE_CALENDAR
+android.permission.WRITE_CALL_LOG
+android.permission.WRITE_CLIPS
+android.permission.WRITE_CONTACTS
+android.permission.WRITE_EXTERNAL_STORAGE
+android.permission.WRITE_MEDIA_STORAGE
+android.permission.WRITE_OWNER_DATA
+android.permission.WRITE_PROFILE
+android.permission.WRITE_SETTINGS
+android.permission.WRITE_SMS
+android.permission.WRITE_SOCIAL_STREAM
+android.permission.WRITE_SYNC_SETTINGS
+android.permission.WRITE_USER_DICTIONARY
+android.provider.Telephony.SMS_RECEIVED
+cn.nubia.launcher.permission.READ_SETTINGS
+com.actionlauncher.playstore.permission.READ_SETTINGS
+com.anddoes.launcher.permission.READ_SETTINGS
+com.anddoes.launcher.permission.UPDATE_COUNT
+com.android.alarm.permission.SET_ALARM
+com.android.browser.permission.READ_HISTORY_BOOKMARKS
+com.android.browser.permission.WRITE_HISTORY_BOOKMARKS
+com.android.launcher.permission.INSTALL_SHORTCUT
+com.android.launcher.permission.READ_SETTINGS
+com.android.launcher.permission.UNINSTALL_SHORTCUT
+com.android.launcher.permission.WRITE_SETTINGS
+com.android.launcher2.permission.READ_SETTINGS
+com.android.launcher3.permission.READ_SETTINGS
+com.android.vending.BILLING
+com.android.vending.CHECK_LICENSE
+com.android.vending.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+com.android.voicemail.permission.ADD_VOICEMAIL
+com.android.voicemail.permission.READ_WRITE_ALL_VOICEMAIL
+com.apusapps.launcher.permission.READ_SETTINGS
+com.bbk.launcher2.permission.READ_SETTINGS
+com.google.android.c2dm.permission.RECEIVE
+com.google.android.gms.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+com.google.android.gms.permission.ACCESS_BACKGROUND_LOCATION
+com.google.android.gms.permission.ACCESS_COARSE_LOCATION
+com.google.android.gms.permission.ACCESS_FINE_LOCATION
+com.google.android.gms.permission.ACCESS_MEDIA_LOCATION
+com.google.android.gms.permission.ACCESS_NETWORK_STATE
+com.google.android.gms.permission.ACCESS_WIFI_STATE
+com.google.android.gms.permission.ACTIVITY_RECOGNITION
+com.google.android.gms.permission.AD_ID_NOTIFICATION
+com.google.android.gms.permission.BLUETOOTH_ADVERTISE
+com.google.android.gms.permission.BLUETOOTH_CONNECT
+com.google.android.gms.permission.BLUETOOTH_SCAN
+com.google.android.gms.permission.BODY_SENSORS
+com.google.android.gms.permission.BODY_SENSORS_BACKGROUND
+com.google.android.gms.permission.CAMERA
+com.google.android.gms.permission.CHANGE_NETWORK_STATE
+com.google.android.gms.permission.CHANGE_WIFI_STATE
+com.google.android.gms.permission.FOREGROUND_SERVICE
+com.google.android.gms.permission.FOREGROUND_SERVICE_CAMERA
+com.google.android.gms.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+com.google.android.gms.permission.FOREGROUND_SERVICE_DATA_SYNC
+com.google.android.gms.permission.FOREGROUND_SERVICE_HEALTH
+com.google.android.gms.permission.FOREGROUND_SERVICE_LOCATION
+com.google.android.gms.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+com.google.android.gms.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION
+com.google.android.gms.permission.FOREGROUND_SERVICE_MICROPHONE
+com.google.android.gms.permission.FOREGROUND_SERVICE_PHONE_CALL
+com.google.android.gms.permission.FOREGROUND_SERVICE_SPECIAL_USE
+com.google.android.gms.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED
+com.google.android.gms.permission.INTERNET
+com.google.android.gms.permission.MANAGE_EXTERNAL_STORAGE
+com.google.android.gms.permission.NEARBY_WIFI_DEVICES
+com.google.android.gms.permission.POST_NOTIFICATIONS
+com.google.android.gms.permission.READ_APP_SPECIFIC_EXTERNAL_STORAGE
+com.google.android.gms.permission.READ_CALENDAR
+com.google.android.gms.permission.READ_CALL_LOG
+com.google.android.gms.permission.READ_CONTACTS
+com.google.android.gms.permission.READ_DEVICE_CONFIG
+com.google.android.gms.permission.READ_EXTERNAL_STORAGE
+com.google.android.gms.permission.READ_MEDIA_AUDIO
+com.google.android.gms.permission.READ_MEDIA_IMAGES
+com.google.android.gms.permission.READ_MEDIA_VIDEO
+com.google.android.gms.permission.READ_PHONE_NUMBERS
+com.google.android.gms.permission.READ_PHONE_STATE
+com.google.android.gms.permission.READ_PRECISE_PHONE_STATE
+com.google.android.gms.permission.RECORD_AUDIO
+com.google.android.gms.permission.VIBRATE
+com.google.android.gms.permission.WAKE_LOCK
+com.google.android.gms.permission.WRITE_APP_SPECIFIC_EXTERNAL_STORAGE
+com.google.android.gms.permission.WRITE_CALENDAR
+com.google.android.gms.permission.WRITE_CALL_LOG
+com.google.android.gms.permission.WRITE_CONTACTS
+com.google.android.gms.permission.WRITE_EXTERNAL_STORAGE
+com.google.android.launcher.permission.READ_SETTINGS
+com.google.android.providers.gsf.permission.READ_GSERVICES
+com.google.android.providers.talk.permission.READ_ONLY
+com.google.android.providers.talk.permission.WRITE_ONLY
+com.htc.launcher.permission.READ_SETTINGS
+com.htc.launcher.permission.UPDATE_SHORTCUT
+com.huawei.android.launcher.permission.CHANGE_BADGE
+com.huawei.android.launcher.permission.READ_SETTINGS
+com.huawei.android.launcher.permission.WRITE_SETTINGS
+com.huawei.authentication.HW_ACCESS_AUTH_SERVICE
+com.lenovo.launcher.permission.READ_SETTINGS
+com.majeur.launcher.permission.UPDATE_BADGE
+com.mx.launcher.permission.READ_SETTINGS
+com.oppo.launcher.permission.READ_SETTINGS
+com.oppo.launcher.permission.WRITE_SETTINGS
+com.s.launcher.permission.READ_SETTINGS
+com.samsung.android.providers.context.permission.READ_RECORD_AUDIO
+com.samsung.android.providers.context.permission.WRITE_RECORD_AUDIO
+com.samsung.android.providers.context.permission.WRITE_USE_APP_FEATURE_SURVEY
+com.samsung.android.scloud.backup.lib.read
+com.samsung.android.scloud.backup.lib.write
+com.samsung.svoice.sync.ACCESS_SERVICE
+com.samsung.svoice.sync.READ_DATABASE
+com.samsung.svoice.sync.WRITE_DATABASE
+com.sec.android.app.voicenote.Controller
+com.sec.android.permission.LAUNCH_PERSONAL_PAGE_SERVICE
+com.sec.android.permission.VOIP_INTERFACE
+com.sec.android.provider.badge.permission.READ
+com.sec.android.provider.badge.permission.WRITE
+com.sec.android.settings.permission.SOFT_RESET
+com.sonyericsson.home.permission.BROADCAST_BADGE
+com.sonymobile.home.permission.PROVIDER_INSERT_BADGE
+com.teslacoilsw.launcher.permission.READ_SETTINGS
+com.tsf.shell.permission.READ_SETTINGS
+me.everything.badger.permission.BADGE_COUNT_READ
+me.everything.badger.permission.BADGE_COUNT_WRITE
+sec.android.permission.READ_MSG_PREF
+top.niunaijun.blackbox.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+
+== APPLICATION ATTRS ==
+theme = @7F110252
+label = @7F100025
+icon = @7F0E0000
+name = top.niunaijun.blackboxa.app.App
+debuggable = true
+allowBackup = true
+supportsRtl = true
+extractNativeLibs = true
+usesCleartextTraffic = true
+networkSecurityConfig = @7F130001
+roundIcon = @7F0E0002
+appComponentFactory = androidx.core.app.CoreComponentFactory
+enableOnBackInvokedCallback = true
+
+== QUERIES ==
+
+== COMPONENTS (grouped) ==
+activity top.niunaijun.blackbox.app.LauncherActivity {} x1
+activity top.niunaijun.blackbox.proxy.ProxyActivity$PN {'exported': 'true', 'process': ':pN'} x50
+activity top.niunaijun.blackbox.proxy.ProxyPendingActivity$PN {'exported': 'true', 'process': ':pN'} x50
+activity top.niunaijun.blackbox.proxy.TransparentProxyActivity$PN {'exported': 'true', 'process': ':pN'} x50
+activity top.niunaijun.blackboxa.view.fake.FakeManagerActivity {} x1
+activity top.niunaijun.blackboxa.view.fake.FollowMyLocationOverlay {'exported': 'false'} x1
+activity top.niunaijun.blackboxa.view.gms.GmsManagerActivity {} x1
+activity top.niunaijun.blackboxa.view.list.ListActivity {} x1
+activity top.niunaijun.blackboxa.view.main.MainActivity {'exported': 'true'} x1
+activity top.niunaijun.blackboxa.view.main.ShortcutActivity {'exported': 'true'} x1
+activity top.niunaijun.blackboxa.view.main.WelcomeActivity {'exported': 'true'} x1
+activity top.niunaijun.blackboxa.view.setting.SettingActivity {} x1
+provider androidx.startup.InitializationProvider {'exported': 'false'} x1
+provider top.niunaijun.blackbox.core.system.SystemCallProvider {'exported': 'false', 'process': '@7F10002E'} x1
+provider top.niunaijun.blackbox.fake.provider.FileProvider {'exported': 'false'} x1
+provider top.niunaijun.blackbox.proxy.ProxyContentProvider$PN {'exported': 'true', 'process': ':pN'} x50
+receiver androidx.profileinstaller.ProfileInstallReceiver {'exported': 'true'} x1
+receiver androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryChargingProxy {'exported': 'false'} x1
+receiver androidx.work.impl.background.systemalarm.ConstraintProxy$BatteryNotLowProxy {'exported': 'false'} x1
+receiver androidx.work.impl.background.systemalarm.ConstraintProxy$NetworkStateProxy {'exported': 'false'} x1
+receiver androidx.work.impl.background.systemalarm.ConstraintProxy$StorageNotLowProxy {'exported': 'false'} x1
+receiver androidx.work.impl.background.systemalarm.ConstraintProxyUpdateReceiver {'exported': 'false'} x1
+receiver androidx.work.impl.background.systemalarm.RescheduleReceiver {'exported': 'false'} x1
+receiver androidx.work.impl.diagnostics.DiagnosticsReceiver {'exported': 'true'} x1
+receiver androidx.work.impl.utils.ForceStopRunnable$BroadcastReceiver {'exported': 'false'} x1
+receiver top.niunaijun.blackbox.proxy.ProxyBroadcastReceiver {'exported': 'true', 'process': '@7F10002E'} x1
+service androidx.room.MultiInstanceInvalidationService {'exported': 'false'} x1
+service androidx.work.impl.background.systemalarm.SystemAlarmService {'exported': 'false'} x1
+service androidx.work.impl.background.systemjob.SystemJobService {'exported': 'true'} x1
+service androidx.work.impl.foreground.SystemForegroundService {'exported': 'false'} x1
+service top.niunaijun.blackbox.core.system.DaemonService {'exported': 'false', 'foregroundServiceType': '0xN', 'process': '@7F10002E'} x1
+service top.niunaijun.blackbox.core.system.DaemonService$DaemonInnerService {'exported': 'false', 'foregroundServiceType': '0xN', 'process': '@7F10002E'} x1
+service top.niunaijun.blackbox.proxy.ProxyJobService$PN {'exported': 'true', 'process': ':pN'} x50
+service top.niunaijun.blackbox.proxy.ProxyService$PN {'exported': 'true', 'process': ':pN'} x50
+service top.niunaijun.blackbox.proxy.ProxyVpnService {'exported': 'false', 'foregroundServiceType': '0xN'} x1
+
+== NATIVE LIBS (name, size, min LOAD align) ==
+lib/arm64-v8a/libblackbox.so 339192 16384
+
+== ASSETS ==
+assets/empty.jar 1483
+assets/gms/FakeStore.apk 4219114
+assets/gms/GmsCore.apk 108939834
+assets/junit.jar 87259
+
+== ENGINE CLASSES (1546 of 12902) ==
+top/niunaijun/blackbox/BlackBoxCore
+top/niunaijun/blackbox/app/dispatcher/AppJobServiceDispatcher
+top/niunaijun/blackbox/app/dispatcher/AppServiceDispatcher
+top/niunaijun/blackbox/core/GmsCore
+top/niunaijun/blackbox/core/system/BProcessManagerService
+top/niunaijun/blackbox/core/system/DaemonService
+top/niunaijun/blackbox/core/system/ISystemService
+top/niunaijun/blackbox/core/system/ProcessRecord
+top/niunaijun/blackbox/core/system/ServiceManager
+top/niunaijun/blackbox/core/system/SystemCallProvider
+top/niunaijun/blackbox/core/system/accounts/BAccount
+top/niunaijun/blackbox/core/system/accounts/BAccountManagerService
+top/niunaijun/blackbox/core/system/accounts/BAccountManagerService-IA
+top/niunaijun/blackbox/core/system/accounts/BUserAccounts
+top/niunaijun/blackbox/core/system/accounts/IBAccountManagerService
+top/niunaijun/blackbox/core/system/accounts/RegisteredServicesParser
+top/niunaijun/blackbox/core/system/accounts/TokenCache
+top/niunaijun/blackbox/core/system/am/ActiveServices
+top/niunaijun/blackbox/core/system/am/BActivityManagerService
+top/niunaijun/blackbox/core/system/am/BJobManagerService
+top/niunaijun/blackbox/core/system/am/IBActivityManagerService
+top/niunaijun/blackbox/core/system/am/IBJobManagerService
+top/niunaijun/blackbox/core/system/location/BLocationManagerService
+top/niunaijun/blackbox/core/system/location/IBLocationManagerService
+top/niunaijun/blackbox/core/system/notification/BNotificationManagerService
+top/niunaijun/blackbox/core/system/notification/IBNotificationManagerService
+top/niunaijun/blackbox/core/system/os/BStorageManagerService
+top/niunaijun/blackbox/core/system/os/IBStorageManagerService
+top/niunaijun/blackbox/core/system/pm/BPackage
+top/niunaijun/blackbox/core/system/pm/BPackageInstallerService
+top/niunaijun/blackbox/core/system/pm/BPackageManagerService
+top/niunaijun/blackbox/core/system/pm/BPackageSettings
+top/niunaijun/blackbox/core/system/pm/BPackageUserState
+top/niunaijun/blackbox/core/system/pm/ComponentResolver
+top/niunaijun/blackbox/core/system/pm/IBPackageInstallerService
+top/niunaijun/blackbox/core/system/pm/IBPackageManagerService
+top/niunaijun/blackbox/core/system/pm/PackageManagerCompat
+top/niunaijun/blackbox/core/system/pm/PackageMonitor
+top/niunaijun/blackbox/core/system/pm/installer/CopyExecutor
+top/niunaijun/blackbox/core/system/pm/installer/CreatePackageExecutor
+top/niunaijun/blackbox/core/system/pm/installer/CreateUserExecutor
+top/niunaijun/blackbox/core/system/pm/installer/Executor
+top/niunaijun/blackbox/core/system/pm/installer/RemoveAppExecutor
+top/niunaijun/blackbox/core/system/pm/installer/RemoveUserExecutor
+top/niunaijun/blackbox/core/system/user/BUserManagerService
+top/niunaijun/blackbox/core/system/user/IBUserManagerService
+top/niunaijun/blackbox/entity/ServiceRecord
+top/niunaijun/blackbox/entity/am/RunningAppProcessInfo
+top/niunaijun/blackbox/entity/am/RunningServiceInfo
+top/niunaijun/blackbox/entity/pm/InstallOption
+top/niunaijun/blackbox/entity/pm/InstallResult
+top/niunaijun/blackbox/entity/pm/InstalledPackage
+top/niunaijun/blackbox/fake/delegate/ContentProviderDelegate
+top/niunaijun/blackbox/fake/delegate/ServiceConnectionDelegate
+top/niunaijun/blackbox/fake/frameworks/BAccountManager
+top/niunaijun/blackbox/fake/frameworks/BActivityManager
+top/niunaijun/blackbox/fake/frameworks/BPackageManager
+top/niunaijun/blackbox/fake/provider/FileProvider
+top/niunaijun/blackbox/fake/provider/FileProviderHandler
+top/niunaijun/blackbox/fake/service/ActivityManagerCommonProxy
+top/niunaijun/blackbox/fake/service/AndroidIdProxy
+top/niunaijun/blackbox/fake/service/AntiVirtualDetectProxy
+top/niunaijun/blackbox/fake/service/ApkAssetsProxy
+top/niunaijun/blackbox/fake/service/AudioPermissionProxy
+top/niunaijun/blackbox/fake/service/AudioRecordProxy
+top/niunaijun/blackbox/fake/service/AuthenticationProxy
+top/niunaijun/blackbox/fake/service/BrowserEngineProxy
+top/niunaijun/blackbox/fake/service/ClassLoaderProxy
+top/niunaijun/blackbox/fake/service/ContentResolverProxy
+top/niunaijun/blackbox/fake/service/DeviceIdProxy
+top/niunaijun/blackbox/fake/service/FeatureFlagUtilsProxy
+top/niunaijun/blackbox/fake/service/FileSystemProxy
+top/niunaijun/blackbox/fake/service/GmsProxy
+top/niunaijun/blackbox/fake/service/GoogleAccountManagerProxy
+top/niunaijun/blackbox/fake/service/HCallbackProxy
+top/niunaijun/blackbox/fake/service/IAccessibilityManagerProxy
+top/niunaijun/blackbox/fake/service/IAccountManagerProxy
+top/niunaijun/blackbox/fake/service/IActivityClientProxy
+top/niunaijun/blackbox/fake/service/IActivityManagerProxy
+top/niunaijun/blackbox/fake/service/IActivityTaskManagerProxy
+top/niunaijun/blackbox/fake/service/IAlarmManagerProxy
+top/niunaijun/blackbox/fake/service/IAppOpsManagerProxy
+top/niunaijun/blackbox/fake/service/IAppWidgetManagerProxy
+top/niunaijun/blackbox/fake/service/IAttributionSourceProxy
+top/niunaijun/blackbox/fake/service/IAudioServiceProxy
+top/niunaijun/blackbox/fake/service/IAutofillManagerProxy
+top/niunaijun/blackbox/fake/service/IConnectivityManagerProxy
+top/niunaijun/blackbox/fake/service/IContentProviderProxy
+top/niunaijun/blackbox/fake/service/IContextHubServiceProxy
+top/niunaijun/blackbox/fake/service/ICrossProfileAppsProxy
+top/niunaijun/blackbox/fake/service/IDeviceIdentifiersPolicyProxy
+top/niunaijun/blackbox/fake/service/IDevicePolicyManagerProxy
+top/niunaijun/blackbox/fake/service/IDisplayManagerProxy
+top/niunaijun/blackbox/fake/service/IDnsResolverProxy
+top/niunaijun/blackbox/fake/service/IDownloadManagerProxy
+top/niunaijun/blackbox/fake/service/IFingerprintManagerProxy
+top/niunaijun/blackbox/fake/service/IGraphicsStatsProxy
+top/niunaijun/blackbox/fake/service/IInputMethodManagerProxy
+top/niunaijun/blackbox/fake/service/IJobServiceProxy
+top/niunaijun/blackbox/fake/service/ILauncherAppsProxy
+top/niunaijun/blackbox/fake/service/ILocaleManagerProxy
+top/niunaijun/blackbox/fake/service/ILocationManagerProxy
+top/niunaijun/blackbox/fake/service/IMediaRouterServiceProxy
+top/niunaijun/blackbox/fake/service/IMediaSessionManagerProxy
+top/niunaijun/blackbox/fake/service/IMiuiSecurityManagerProxy
+top/niunaijun/blackbox/fake/service/INetworkManagementServiceProxy
+top/niunaijun/blackbox/fake/service/INotificationManagerProxy
+top/niunaijun/blackbox/fake/service/IPackageManagerProxy
+top/niunaijun/blackbox/fake/service/IPermissionManagerProxy
+top/niunaijun/blackbox/fake/service/IPersistentDataBlockServiceProxy
+top/niunaijun/blackbox/fake/service/IPhoneSubInfoProxy
+top/niunaijun/blackbox/fake/service/IPowerManagerProxy
+top/niunaijun/blackbox/fake/service/ISensitiveContentProtectionManagerProxy
+top/niunaijun/blackbox/fake/service/ISensorPrivacyManagerProxy
+top/niunaijun/blackbox/fake/service/ISettingsProviderProxy
+top/niunaijun/blackbox/fake/service/ISettingsSystemProxy
+top/niunaijun/blackbox/fake/service/IShortcutManagerProxy
+top/niunaijun/blackbox/fake/service/IStorageManagerProxy
+top/niunaijun/blackbox/fake/service/IStorageStatsManagerProxy
+top/niunaijun/blackbox/fake/service/ISystemSensorManagerProxy
+top/niunaijun/blackbox/fake/service/ISystemUpdateProxy
+top/niunaijun/blackbox/fake/service/ITelephonyManagerProxy
+top/niunaijun/blackbox/fake/service/ITelephonyRegistryProxy
+top/niunaijun/blackbox/fake/service/IUserManagerProxy
+top/niunaijun/blackbox/fake/service/IVibratorServiceProxy
+top/niunaijun/blackbox/fake/service/IVpnManagerProxy
+top/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy
+top/niunaijun/blackbox/fake/service/IWifiManagerProxy
+top/niunaijun/blackbox/fake/service/IWifiScannerProxy
+top/niunaijun/blackbox/fake/service/IWindowManagerProxy
+top/niunaijun/blackbox/fake/service/IWindowSessionProxy
+top/niunaijun/blackbox/fake/service/IXiaomiAttributionSourceProxy
+top/niunaijun/blackbox/fake/service/IXiaomiMiuiServicesProxy
+top/niunaijun/blackbox/fake/service/IXiaomiSettingsProxy
+top/niunaijun/blackbox/fake/service/LevelDbProxy
+top/niunaijun/blackbox/fake/service/MediaRecorderClassProxy
+top/niunaijun/blackbox/fake/service/MediaRecorderProxy
+top/niunaijun/blackbox/fake/service/NetworkPermissionCompat
+top/niunaijun/blackbox/fake/service/ReLinkerProxy
+top/niunaijun/blackbox/fake/service/ResourcesManagerProxy
+top/niunaijun/blackbox/fake/service/SQLiteDatabaseProxy
+top/niunaijun/blackbox/fake/service/StubHelper
+top/niunaijun/blackbox/fake/service/SystemLibraryProxy
+top/niunaijun/blackbox/fake/service/VpnCommonProxy
+top/niunaijun/blackbox/fake/service/WebViewFactoryProxy
+top/niunaijun/blackbox/fake/service/WebViewProxy
+top/niunaijun/blackbox/fake/service/WorkManagerProxy
+top/niunaijun/blackbox/fake/service/base/PkgMethodProxy
+top/niunaijun/blackbox/fake/service/base/UidMethodProxy
+top/niunaijun/blackbox/fake/service/base/ValueMethodProxy
+top/niunaijun/blackbox/fake/service/context/ContentServiceStub
+top/niunaijun/blackbox/fake/service/context/RestrictionsManagerStub
+top/niunaijun/blackbox/fake/service/context/providers/BContentProvider
+top/niunaijun/blackbox/fake/service/context/providers/ContentProviderStub
+top/niunaijun/blackbox/fake/service/context/providers/SystemProviderStub
+top/niunaijun/blackbox/fake/service/libcore/OsStub
+top/niunaijun/blackbox/proxy/ProxyContentProvider
+top/niunaijun/blackbox/proxy/ProxyJobService
+top/niunaijun/blackbox/proxy/ProxyService
+top/niunaijun/blackbox/proxy/ProxyVpnService
+top/niunaijun/blackbox/proxy/record/ProxyServiceRecord
+top/niunaijun/blackbox/utils/CrashMonitor
+top/niunaijun/blackbox/utils/ServiceTrace
+top/niunaijun/blackbox/utils/compat/AccountManagerCompat
+top/niunaijun/blackbox/utils/compat/ActivityManagerCompat
+top/niunaijun/blackbox/utils/compat/ContentProviderCompat
+top/niunaijun/blackbox/utils/compat/PackageParserCompat
+top/niunaijun/blackbox/utils/provider/ProviderCall
+top/niunaijun/blackboxa/bean/FakeLocationBeanInstallBean
+top/niunaijun/blackboxa/bean/GmsBean
+top/niunaijun/blackboxa/bean/GmsInstallBean
+top/niunaijun/blackboxa/bean/InstalledAppBean
+top/niunaijun/blackboxa/data/GmsRepository
+top/niunaijun/blackboxa/databinding/ActivityGmsBinding
+top/niunaijun/blackboxa/databinding/ItemGmsBinding
+top/niunaijun/blackboxa/databinding/ItemPackageBinding
+top/niunaijun/blackboxa/view/apps/AppsFragment
+top/niunaijun/blackboxa/view/apps/AppsViewModel
+top/niunaijun/blackboxa/view/fake/FakeLocationViewModel
+top/niunaijun/blackboxa/view/gms/GmsAdapter
+top/niunaijun/blackboxa/view/gms/GmsFactory
+top/niunaijun/blackboxa/view/gms/GmsManagerActivity
+top/niunaijun/blackboxa/view/gms/GmsViewModel
+top/niunaijun/blackboxa/view/list/ListViewModel
+top/niunaijun/blackreflection/annotation/BClassNameNotProcess
+top/niunaijun/blackreflection/annotation/BConstructorNotProcess
+top/niunaijun/blackreflection/annotation/BFieldCheckNotProcess
+top/niunaijun/blackreflection/annotation/BFieldNotProcess
+top/niunaijun/blackreflection/annotation/BFieldSetNotProcess
+top/niunaijun/blackreflection/annotation/BMethodCheckNotProcess
+
+== RELEVANT STRINGS ==
+' is a known WebView package'
+' valid WebView packages'
+'/webview_'
+'/webview_db_'
+'/webview_fallback'
+'All sub adapters must have stable ids when stable id mode is ISOLATED_STABLE_IDS or SHARED_STABLE_IDS'
+'BPackageInstallerService'
+'BPackageInstallerService.java'
+'BRIWebViewUpdateService.java'
+'BRPackageInstaller.java'
+'BRPackageInstallerSessionInfo.java'
+'BRPackageInstallerSessionParamsLOLLIPOP.java'
+'BRPackageInstallerSessionParamsMarshmallow.java'
+'BRWebViewFactory.java'
+'BindIsolatedService'
+'Could not hook WebViewDatabase: '
+'Could not prepare WebView constructor hook: '
+'CreateSession'
+'Created WebView directory: '
+'DisableWebViewPackage'
+'EnableWebViewPackage'
+'Failed to install WebView crash prevention: '
+'GetCurrentWebViewPackage'
+'GetValidWebViewPackages'
+'GetWebViewDatabaseInstance'
+'GetWebViewPackage'
+'GetWebViewPackages'
+'GetWebViewProvider'
+'GetWebViewProviderClass'
+'GetWebViewProviderClassLoader'
+'GetWebViewProviderClassLoaderWithPackage'
+'GetWebViewProviderClassWithPackage'
+'GetWebViewProviderInfo'
+'GetWebViewProviderPackage'
+'GetWebViewProviderPackageInfo'
+'GmsCore'
+'GmsCore.java'
+'GmsCore:V'
+'GmsProxy: Fixed calling package from com.google.android.gms to '
+'IBPackageInstallerService.java'
+'IPackageInstallerCallback.java'
+'IPackageInstallerSession.java'
+'ISOLATED_STABLE_IDS'
+'IWebViewUpdateService.java'
+'IWebViewUpdateServiceContext.java'
+'IWebViewUpdateServiceProxy'
+'IWebViewUpdateServiceProxy.java'
+'IWebViewUpdateServiceStatic.java'
+'IsWebViewPackage'
+'IsWebViewSupported'
+'IsolatedStableIdStorage'
+'IsolatedViewTypeStorage'
+'Landroid/content/pm/IPackageInstallerCallback$Default;'
+'Landroid/content/pm/IPackageInstallerCallback$Stub$Proxy;'
+'Landroid/content/pm/IPackageInstallerCallback$Stub;'
+'Landroid/content/pm/IPackageInstallerCallback;'
+'Landroid/content/pm/IPackageInstallerSession$Default;'
+'Landroid/content/pm/IPackageInstallerSession$Stub$Proxy;'
+'Landroid/content/pm/IPackageInstallerSession$Stub;'
+'Landroid/content/pm/IPackageInstallerSession$_Parcel;'
+'Landroid/content/pm/IPackageInstallerSession;'
+'Landroid/webkit/WebView;'
+'Lblack/android/content/pm/BRPackageInstaller;'
+'Lblack/android/content/pm/BRPackageInstallerSessionInfo;'
+'Lblack/android/content/pm/BRPackageInstallerSessionParamsLOLLIPOP;'
+'Lblack/android/content/pm/BRPackageInstallerSessionParamsMarshmallow;'
+'Lblack/android/content/pm/PackageInstaller$SessionInfo;'
+'Lblack/android/content/pm/PackageInstaller$SessionParamsLOLLIPOP;'
+'Lblack/android/content/pm/PackageInstaller$SessionParamsMarshmallow;'
+'Lblack/android/content/pm/PackageInstaller;'
+'Lblack/android/content/pm/PackageInstallerContext;'
+'Lblack/android/content/pm/PackageInstallerSessionInfoContext;'
+'Lblack/android/content/pm/PackageInstallerSessionInfoStatic;'
+'Lblack/android/content/pm/PackageInstallerSessionParamsLOLLIPOPContext;'
+'Lblack/android/content/pm/PackageInstallerSessionParamsLOLLIPOPStatic;'
+'Lblack/android/content/pm/PackageInstallerSessionParamsMarshmallowContext;'
+'Lblack/android/content/pm/PackageInstallerSessionParamsMarshmallowStatic;'
+'Lblack/android/content/pm/PackageInstallerStatic;'
+'Lblack/android/webkit/BRIWebViewUpdateService;'
+'Lblack/android/webkit/BRWebViewFactory;'
+'Lblack/android/webkit/IWebViewUpdateService;'
+'Lblack/android/webkit/IWebViewUpdateServiceContext;'
+'Lblack/android/webkit/IWebViewUpdateServiceStatic;'
+'Lblack/android/webkit/WebViewFactory;'
+'Lblack/android/webkit/WebViewFactoryContext;'
+'Lblack/android/webkit/WebViewFactoryStatic;'
+'Ljava/lang/reflect/Constructor<Landroid/webkit/WebView;>;'
+'Ltop/niunaijun/blackbox/core/GmsCore$1$1;'
+'Ltop/niunaijun/blackbox/core/GmsCore$1;'
+'Ltop/niunaijun/blackbox/core/GmsCore$2;'
+'Ltop/niunaijun/blackbox/core/GmsCore$3;'
+'Ltop/niunaijun/blackbox/core/GmsCore$4;'
+'Ltop/niunaijun/blackbox/core/GmsCore;'
+'Ltop/niunaijun/blackbox/core/system/pm/BPackageInstallerService;'
+'Ltop/niunaijun/blackbox/core/system/pm/IBPackageInstallerService$Default;'
+'Ltop/niunaijun/blackbox/core/system/pm/IBPackageInstallerService$Stub$Proxy;'
+'Ltop/niunaijun/blackbox/core/system/pm/IBPackageInstallerService$Stub;'
+'Ltop/niunaijun/blackbox/core/system/pm/IBPackageInstallerService$_Parcel;'
+'Ltop/niunaijun/blackbox/core/system/pm/IBPackageInstallerService;'
+'Ltop/niunaijun/blackbox/fake/service/IActivityManagerProxy$BindIsolatedService;'
+'Ltop/niunaijun/blackbox/fake/service/IMediaSessionManagerProxy$CreateSession;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$DisableWebViewPackage;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$EnableWebViewPackage;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$GetCurrentWebViewPackage;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$GetValidWebViewPackages;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$GetWebViewPackages;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$GetWebViewProvider;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$GetWebViewProviderInfo;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$IsMultiProcessEnabled;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy$IsWebViewPackage;'
+'Ltop/niunaijun/blackbox/fake/service/IWebViewUpdateServiceProxy;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewPackage;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderClass;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderClassLoader;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderClassLoaderWithPackage;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderClassWithPackage;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderInfo;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderPackage;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$GetWebViewProviderPackageInfo;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy$IsWebViewSupported;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewFactoryProxy;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy$Constructor;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy$GetDataDirectory;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy$GetWebViewDatabaseInstance;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy$LoadUrl;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy$SetDataDirectorySuffix;'
+'Ltop/niunaijun/blackbox/fake/service/WebViewProxy;'
+'Ltop/niunaijun/blackbox/utils/CrashMonitor$WebViewCrashRecovery;'
+'PackageInstaller.java'
+'PackageInstallerContext.java'
+'PackageInstallerSessionInfoContext.java'
+'PackageInstallerSessionInfoStatic.java'
+'PackageInstallerSessionParamsLOLLIPOPContext.java'
+'PackageInstallerSessionParamsLOLLIPOPStatic.java'
+'PackageInstallerSessionParamsMarshmallowContext.java'
+'PackageInstallerSessionParamsMarshmallowStatic.java'
+'PackageInstallerStatic.java'
+'SetDataDirectorySuffix'
+'Using WebView from more than one process'
+'WebView'
+'WebView Crash Recovery'
+'WebView constructor hook prepared'
+'WebView crash prevention installed'
+'WebView: '
+'WebView: AppCache not supported: '
+'WebView: Configured successfully with network access enabled'
+'WebView: Constructor called, intercepting to prevent data directory conflicts'
+'WebView: Constructor failed, attempting fallback'
+'WebView: Created fallback WebView'
+'WebView: Created unique data directory: '
+'WebView: Failed to configure settings'
+'WebView: Failed to create fallback WebView'
+'WebView: Failed to get WebViewDatabase instance'
+'WebView: Handling file URL: '
+'WebView: Returning unique data directory: '
+'WebView: Set custom data directory: '
+'WebView: Set unique database path: '
+'WebView: Using unique suffix: '
+'WebView: getDataDirectory called, returning unique directory'
+'WebView: getDataDirectory failed, returning fallback'
+'WebView: getInstance called for WebViewDatabase'
+'WebView: loadUrl called with: '
+'WebView: setDataDirectorySuffix called with: '
+'WebView: setDataDirectorySuffix failed, continuing without suffix'
+'WebView: خطأ '
+'WebView: نسخة أندرويد قديمة\n'
+'WebViewCrash'
+'WebViewCrashRecovery'
+'WebViewDatabase'
+'WebViewFactory.java'
+'WebViewFactory: Failed to get WebView package'
+'WebViewFactory: Failed to get WebView provider class'
+'WebViewFactory: Failed to get WebView provider class loader'
+'WebViewFactory: Failed to get WebView provider info'
+'WebViewFactory: Failed to get WebView provider package'
+'WebViewFactory: Failed to get WebView provider package info'
+'WebViewFactory: Failed to get current class loader'
+'WebViewFactory: Failed to get default WebView class'
+'WebViewFactory: Returning current class loader: '
+'WebViewFactory: Returning default WebView class: '
+'WebViewFactory: Returning default WebView package: '
+'WebViewFactory: Returning null to use system default'
+'WebViewFactory: Successfully got WebView package'
+'WebViewFactory: Successfully got WebView provider class'
+'WebViewFactory: Successfully got WebView provider class loader'
+'WebViewFactory: Successfully got WebView provider info'
+'WebViewFactory: Successfully got WebView provider package'
+'WebViewFactory: Successfully got WebView provider package info'
+'WebViewFactory: getWebViewPackage called'
+'WebViewFactory: getWebViewProviderClass called'
+'WebViewFactory: getWebViewProviderClass called for package: '
+'WebViewFactory: getWebViewProviderClassLoader called'
+'WebViewFactory: getWebViewProviderClassLoader called for package: '
+'WebViewFactory: getWebViewProviderInfo called'
+'WebViewFactory: getWebViewProviderPackage called'
+'WebViewFactory: getWebViewProviderPackageInfo called'
+'WebViewFactory: isWebViewSupported called, returning true'
+'WebViewFactoryContext.java'
+'WebViewFactoryProxy'
+'WebViewFactoryProxy.java'
+'WebViewFactoryStatic.java'
+'WebViewProxy'
+'WebViewProxy.java'
+'WebViewUpdateService: '
+'WebViewUpdateService: Failed to check WebView package'
+'WebViewUpdateService: Failed to disable WebView package'
+'WebViewUpdateService: Failed to enable WebView package'
+'WebViewUpdateService: Failed to get WebView packages'
+'WebViewUpdateService: Failed to get WebView provider'
+'WebViewUpdateService: Failed to get WebView provider info'
+'WebViewUpdateService: Failed to get current WebView package'
+'WebViewUpdateService: Failed to get valid WebView packages'
+'WebViewUpdateService: Found '
+'WebViewUpdateService: Returning empty array to prevent conflicts'
+'WebViewUpdateService: Returning null to use system default'
+'WebViewUpdateService: Successfully got WebView packages'
+'WebViewUpdateService: Successfully got WebView provider'
+'WebViewUpdateService: Successfully got WebView provider info'
+'WebViewUpdateService: Successfully got current WebView package'
+'WebViewUpdateService: disableWebViewPackage called for: '
+'WebViewUpdateService: enableWebViewPackage called for: '
+'WebViewUpdateService: getCurrentWebViewPackage called'
+'WebViewUpdateService: getValidWebViewPackages called'
+'WebViewUpdateService: getWebViewPackages called'
+'WebViewUpdateService: getWebViewProvider called'
+'WebViewUpdateService: getWebViewProviderInfo called'
+'WebViewUpdateService: isMultiProcessEnabled called, returning false for single-process mode'
+'WebViewUpdateService: isWebViewPackage called for: '
+'_check_getCurrentWebViewPackageName'
+'_check_sWebViewSupported'
+'_set_sWebViewSupported'
+'android.content.pm.IPackageInstaller'
+'android.content.pm.IPackageInstallerCallback'
+'android.content.pm.IPackageInstallerSession'
+'android.content.pm.PackageInstaller$SessionInfo'
+'android.content.pm.PackageInstaller$SessionParams'
+'android.webkit.IWebViewUpdateService'
+'android.webkit.WebView'
+'android.webkit.WebViewFactory'
+'bindIsolatedService'
+'com.android.vending'
+'com.android.webview'
+'com.google.android.gms'
+'com.google.android.gms.auth.login.LOGIN'
+'com.google.android.gms.checkin.BIND_TO_SERVICE'
+'com.google.android.gms.checkin.internal.ICheckinService'
+'com.google.android.gms.common.api.internal.IGmsServiceBroker$Stub'
+'com.google.android.gms.provider.action.PICK_IMAGES'
+'com.google.android.gms.provider.extra.PICK_IMAGES_MAX'
+'com.google.android.gms_preferences.xml'
+'com.google.android.webview'
+'com.google.android.webview.beta'
+'com.google.android.webview.canary'
+'com.google.android.webview.dev'
+'com.huawei.webview'
+'com.oneplus.webview'
+'com.samsung.android.webview'
+'configureWebView'
+'createFallbackWebView'
+'createSession'
+'disableWebViewPackage'
+'enableWebViewPackage'
+'getCurrentWebViewPackage'
+'getCurrentWebViewPackageName'
+'getPackageInstaller'
+'getValidWebViewPackages'
+'getWebViewPackage'
+'getWebViewPackages'
+'getWebViewProvider'
+'getWebViewProviderClass'
+'getWebViewProviderClassLoader'
+'getWebViewProviderInfo'
+'getWebViewProviderPackage'
+'getWebViewProviderPackageInfo'
+'gms/GmsCore.apk'
+'hookWebViewConstructor'
+'hookWebViewDatabase'
+'installWebViewCrashPrevention'
+'installer createSession id='
+'installer createSession: no context'
+'installer: getPackageInstaller -> container sessions ('
+'isKnownWebViewPackage'
+'isWebViewCrash'
+'isWebViewPackage'
+'isWebViewSupported'
+'isolatedHorizontalChildren'
+'isolatedVerticalChildren'
+'mirror.android.content.pm.PackageInstaller'
+'org.chromium.webview_shell'
+'sWebViewSupported'
+'setDataDirectorySuffix'
+'syspkg webview '
+'top.niunaijun.blackbox.core.GmsCore'
+'top.niunaijun.blackbox.core.system.pm.IBPackageInstallerService'
+'webView'
+'webViewAnswer'
+'webViewClass'
+'webViewDir'
+'webViewDirectory'
+'webViewProviderPackage'
+'webview'
+'webview.cache.dir'
+'webview.cookies.dir'
+'webview.data.dir'
+'webview.database.path'
+'webview: getCurrentWebViewPackage returned '
+'webview: provider lookup failed '
+'webview: provider='

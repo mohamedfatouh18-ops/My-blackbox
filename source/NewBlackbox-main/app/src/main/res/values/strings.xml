@@ -119,7 +119,6 @@
     <string name="google_choose_apk">Choose APK file</string>
     <string name="google_choose_component_apk">Choose APK for %1$s</string>
     <string name="google_checking">Checking %1$s…</string>
-    <string name="google_all_accepted">The virtual installer accepted all four package files. Restart virtual apps before testing.</string>
     <string name="google_note">Select original APK files that you obtained yourself. Install in this order: Google Account Manager, Google Services Framework, Google Play services, then Play Store. This does not grant system privileges or guarantee sign-in, Play Integrity, billing, or licensing.</string>
     <string name="google_wrong_apk">Wrong file. Expected %1$s, but the file contains %2$s.</string>
     <string name="google_invalid_apk">The selected file is not a valid APK.</string>

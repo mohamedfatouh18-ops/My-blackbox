@@ -3,7 +3,6 @@ package top.niunaijun.blackboxa.view.permission
 import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
-import android.widget.TextView
 import top.niunaijun.blackbox.fake.frameworks.BActivityManager
 
 /**
@@ -39,12 +38,6 @@ class GuestPermissionConsentActivity : Activity() {
             append("\nلن تُمنح هذه الصلاحيات إلا لهذا التطبيق داخل المستخدم الافتراضي المحدد.")
         }
 
-        val body = TextView(this).apply {
-            text = message
-            textSize = 17f
-            setTextIsSelectable(true)
-            setPadding(40, 24, 40, 12)
-        }
         val selected = BooleanArray(permissionNames.size)
         val labels = permissionNames.map { permissionLabel(it) }.toTypedArray()
         AlertDialog.Builder(this)

@@ -69,3 +69,11 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - The guest-facing `IPackageManagerProxy.GetPackageInfo` hook previously forced selected audio-related permission flags to granted after the virtual package manager had generated package metadata. That override is now limited to compatibility mode. Under strict isolation, those flags are left to the virtual permission result and cannot be upgraded by this legacy compatibility branch. The explicit bridge test-user permission override remains evaluated first.
 - The separate `checkPermission` / `checkSelfPermission` compatibility paths have not been changed by this follow-up. Their strict-isolation behavior remains based on the virtual permission service; their compatibility-mode legacy behavior still requires dedicated testing.
 - CI success validates compilation and the configured automated tests only. No physical-device permission prompt, audio capture, microG account flow, or Google service runtime behavior is claimed.
+
+
+### Virtual permission cleanup hardening (2027-01-01)
+
+- Per-user package uninstall now attempts permission cleanup even when the package record or installed-user state is already absent. This covers retry paths after an earlier uninstall removed package data but permission-store persistence failed.
+- Whole-package uninstall now treats a failed virtual permission-store cleanup as an uninstall failure and retains shared package metadata rather than silently reporting complete cleanup.
+- Virtual-user deletion clears the complete per-user permission store after package cleanup, including stale grants for package names no longer present in the package database. User deletion must abort if that store cannot be cleared.
+- These changes are source-level lifecycle safeguards. Persistence-failure injection and reinstall-after-uninstall runtime tests remain outstanding; no device behavior is claimed.

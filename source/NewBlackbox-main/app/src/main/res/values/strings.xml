@@ -152,4 +152,6 @@ Choose a compatible file for this step and try again.</string>
     <string name="google_batch_failed">Failed to install %1$s: %2$s</string>
     <string name="google_batch_success">Installed %1$d component(s). Remaining components: %2$d</string>
     <string name="google_batch_incomplete">Some components are still missing; select only their APK files and retry.</string>
+    <string name="strict_isolation_title">Strict virtual isolation</string>
+    <string name="strict_isolation_summary">Block configured Google package, signature and class-loader fallbacks to the host phone. Some apps and Google features may stop working; restart the virtual apps after changing.</string>
 </resources>

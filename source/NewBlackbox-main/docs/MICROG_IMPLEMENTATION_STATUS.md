@@ -63,6 +63,15 @@ A source review of the virtual package manager found the following items that mu
 No runtime behavior or physical-device test is claimed by this audit. The findings are source-level observations only.
 
 
+### Guest runtime-permission consent flow gap (2027-01-01)
+
+- The per-user permission store and `grantVirtualPermission()` / `revokeVirtualPermission()` APIs exist, and strict-mode permission checks consult the virtual store.
+- The guest-facing `IPackageManagerProxy.RequestPermissions` hook currently logs the request and forwards it to the underlying host PackageManager. The reviewed hook does not present a guest-owned consent UI and does not call `grantVirtualPermission()`.
+- Therefore the presence of a permission store and correct denied-by-default checks does not yet provide a complete guest runtime-permission experience. Dangerous permissions can remain denied because no verified guest consent path has been connected.
+- Required next step: implement a host-owned, guest-scoped consent activity or equivalent request broker that displays the guest app identity and requested dangerous permissions, records only the user's explicit decision for the correct virtual user, and returns the corresponding permission result to the guest callback. It must never grant the host app permission as a substitute, and must reject undeclared, normal, signature, privileged, special and unknown permissions from this consent path.
+- Do not claim runtime permission prompts or successful guest permission grants until request, deny, callback, process-restart persistence, revoke, and user-isolation tests pass.
+
+
 ### Permission metadata follow-up (2027-01-01)
 
 - `PackageManagerCompat.generatePackageInfo()` no longer marks every requested permission as granted. It reports normal permissions as install-time granted, dangerous permissions from the per-virtual-user permission store, and unknown, signature, privileged or other unsupported protection levels as denied. This is a conservative metadata result; it does not grant any permission in the Android host.

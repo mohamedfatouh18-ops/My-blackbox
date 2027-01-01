@@ -65,11 +65,14 @@ public class IAppOpsManagerProxy extends BinderInvocationStub {
             MethodParameterUtils.replaceLastUid(args);
             return super.invoke(proxy, method, args);
         } catch (SecurityException e) {
-            Slog.w(TAG, "AppOps invoke: SecurityException caught for " + methodName + ", allowing operation", e);
-            return defaultReturnValue(method, args);
+            // A host security rejection must never be translated into guest success.
+            Slog.w(TAG, "AppOps invoke: SecurityException from " + methodName, e);
+            throw e;
         } catch (Exception e) {
+            // Preserve the underlying failure. A fabricated MODE_ALLOWED/true value
+            // would turn an unavailable or failed policy check into apparent consent.
             Slog.e(TAG, "AppOps invoke: Error in method " + methodName, e);
-            return defaultReturnValue(method, args);
+            throw e;
         }
     }
 

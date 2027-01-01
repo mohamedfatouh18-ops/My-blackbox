@@ -145,6 +145,20 @@ public class AppSystemEnv {
     }
 
     /**
+     * Prevents guest-initiated package metadata queries from exposing the container
+     * application's own host package while strict isolation is enabled. Internal
+     * framework calls remain available because callers are distinguished at the hook.
+     */
+    public static boolean shouldBlockHostPackageMetadata(
+            boolean strictIsolation, boolean guestInitiated,
+            String packageName, String hostPackageName) {
+        return strictIsolation && guestInitiated
+                && packageName != null && !packageName.isEmpty()
+                && hostPackageName != null && !hostPackageName.isEmpty()
+                && packageName.equals(hostPackageName);
+    }
+
+    /**
      * The compatibility permission is granted only to a Google component that is
      * actually installed in the active virtual user when strict isolation is enabled.
      * This is permission gating only; it does not synthesize or spoof APK signatures.

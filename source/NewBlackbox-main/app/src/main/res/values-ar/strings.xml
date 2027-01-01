@@ -118,7 +118,6 @@
     <string name="google_choose_apk">اختر ملف APK</string>
     <string name="google_choose_component_apk">اختر APK الخاص بـ %1$s</string>
     <string name="google_checking">جارٍ فحص %1$s…</string>
-    <string name="google_all_accepted">قبل مثبت الحاوية ملفات الحزم الأربعة. أعد تشغيل التطبيقات الافتراضية قبل الاختبار.</string>
     <string name="google_note">اختر ملفات APK الأصلية التي حصلت عليها بنفسك. ترتيب التثبيت: مدير حساب Google، ثم إطار خدمات Google، ثم خدمات Google Play، ثم متجر Play. لا يمنح ذلك صلاحيات النظام ولا يضمن تسجيل الدخول أو Play Integrity أو الفوترة أو التراخيص.</string>
     <string name="google_wrong_apk">ملف غير صحيح. المطلوب %1$s بينما الملف يحتوي على %2$s.</string>
     <string name="google_invalid_apk">الملف المحدد ليس APK صالحًا.</string>

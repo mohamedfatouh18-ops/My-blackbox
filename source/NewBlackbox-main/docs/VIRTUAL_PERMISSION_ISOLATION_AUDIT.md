@@ -27,7 +27,7 @@ The ActivityManager `checkPermission` hook now detects calls from an initialized
 
 ### 3. PermissionManager checks also use host identity
 
-`IPermissionManagerProxy.CheckPermissionHook` now routes installed guest package checks to the same virtual store when strict mode is enabled; compatibility mode retains the prior host-backed path. The `checkUidPermission` path still requires separate UID mapping and audit. The existing `FAKE_PACKAGE_SIGNATURE` special case is separately scoped, but it is not a general virtual permission implementation.
+`IPermissionManagerProxy.CheckPermissionHook` now routes installed guest package checks to the same virtual store when strict mode is enabled; compatibility mode retains the prior host-backed path. The `checkUidPermission` path now checks the current guest package when the requested UID exactly matches the virtual UID exposed by the guest process; other UIDs continue through the underlying service. This is a narrow source-level mapping and still needs runtime verification against Android 10 Binder call identities. The existing `FAKE_PACKAGE_SIGNATURE` special case is separately scoped, but it is not a general virtual permission implementation.
 
 ### 4. Broad special-case grants bypass normal permission state
 

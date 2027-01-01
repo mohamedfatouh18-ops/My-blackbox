@@ -196,6 +196,8 @@ public class BProcessManagerService implements ISystemService {
     }
 
     public void onProcessDie(ProcessRecord record) {
+        top.niunaijun.blackbox.core.system.am.BActivityManagerService.get()
+                .cancelGuestPermissionRequestsForProcess(record);
         synchronized (mProcessLock) {
             record.kill();
             Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
@@ -251,6 +253,8 @@ public class BProcessManagerService implements ISystemService {
             if (process == null)
                 return;
             for (ProcessRecord value : process.values()) {
+                top.niunaijun.blackbox.core.system.am.BActivityManagerService.get()
+                        .cancelGuestPermissionRequestsForProcess(value);
                 value.kill();
                 synchronized (mPidsSelfLocked) {
                     mPidsSelfLocked.remove(value);

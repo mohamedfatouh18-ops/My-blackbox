@@ -40,7 +40,7 @@ The `RequestPermissions` hook still logs and forwards the request. Local service
 ## Safe implementation sequence
 
 1. [Partial] Persist explicit grants in a versioned store keyed by virtual user ID and guest package. Permission flags are not implemented.
-2. [Partial] Check and grant methods validate that a permission is requested by the guest manifest. Protection-level classification and special/system permission policy are not implemented.
+2. [Partial] Check methods validate the guest manifest. The local grant method now accepts only permissions classified by the host Android PackageManager as `PROTECTION_DANGEROUS`; unknown, normal, signature, privileged, and other special permissions fail closed. This classification does not request or grant any host permission, and it is not a guest consent UI.
 3. [Partial] Strict-mode checks, local grant, revoke and lifecycle cleanup methods exist. Binder-facing grant/revoke, flags, and request UX remain to be implemented.
 4. Define an explicit, narrow bridge for permissions that genuinely require host consent. A host grant must be represented as a bridge capability, not as a general guest grant.
 5. Virtualize AppOps per guest package/virtual UID, or explicitly deny unsupported operations in strict mode. Never use a blanket MODE_ALLOWED fallback as an isolation policy.
@@ -51,6 +51,7 @@ The `RequestPermissions` hook still logs and forwards the request. Local service
 
 - A per-user grant store and strict-mode check routing are implemented at source level; no successful build or runtime validation is claimed.
 - Guest permission request UI, Binder grant/revoke/flags, UID-based checks, and AppOps isolation remain incomplete.
+- The local grant method is restricted to Android dangerous runtime permissions, but it is not yet reachable through a guest-facing consent flow. Classification currently reads platform permission metadata from the host PackageManager; it does not bridge host grants into guest grants.
 - Strict isolation must remain opt-in until these paths are implemented and device-tested.
 - This document does not claim full Android OS isolation; the host OS remains responsible for kernel and hardware services.
 

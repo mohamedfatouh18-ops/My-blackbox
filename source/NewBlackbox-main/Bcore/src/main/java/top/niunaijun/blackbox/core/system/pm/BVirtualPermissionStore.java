@@ -79,6 +79,43 @@ public final class BVirtualPermissionStore {
         return persist();
     }
 
+    /**
+     * Applies one complete consent decision to a package and persists it as one snapshot.
+     * Every name must already be declared by the package and each result must be 0 or -1.
+     */
+    public synchronized boolean applyDecisions(String packageName, String[] permissionNames,
+                                               int[] grantResults, Set<String> declaredPermissions) {
+        validatePackage(packageName);
+        if (permissionNames == null || grantResults == null
+                || permissionNames.length == 0 || permissionNames.length != grantResults.length
+                || declaredPermissions == null) return false;
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < permissionNames.length; i++) {
+            String permissionName = permissionNames[i];
+            if (permissionName == null || !seen.add(permissionName)
+                    || !declaredPermissions.contains(permissionName)
+                    || (grantResults[i] != 0 && grantResults[i] != -1)) return false;
+            validateIdentity(packageName, permissionName);
+        }
+        ensureLoaded();
+        if (!valid) return false;
+        Set<String> before = new HashSet<>(grants);
+        for (int i = 0; i < permissionNames.length; i++) {
+            String entry = key(packageName, permissionNames[i]);
+            if (grantResults[i] == 0) {
+                if (!grants.contains(entry) && grants.size() >= MAX_ENTRIES) return false;
+                grants.add(entry);
+            } else {
+                grants.remove(entry);
+            }
+        }
+        if (persist()) return true;
+        grants.clear();
+        grants.addAll(before);
+        valid = false;
+        return false;
+    }
+
     public synchronized boolean revoke(String packageName, String permissionName) {
         validateIdentity(packageName, permissionName);
         ensureLoaded();

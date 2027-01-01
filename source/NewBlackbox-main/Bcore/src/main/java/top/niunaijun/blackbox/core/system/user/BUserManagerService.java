@@ -82,6 +82,8 @@ public class BUserManagerService extends IBUserManagerService.Stub implements IS
     public void deleteUser(int userId) throws RemoteException {
         synchronized (mUserLock) {
             synchronized (mUsers) {
+                top.niunaijun.blackbox.core.system.am.BActivityManagerService.get()
+                        .cancelGuestPermissionRequestsForUser(userId);
                 // Remove guest installations first. Each successful package removal
                 // clears that package's grants; clearing the whole user store last
                 // prevents those per-package cleanups from recreating an empty store.

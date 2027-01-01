@@ -53,3 +53,20 @@ The current `RequestPermissions` hook logs and forwards the request. There is no
 - No AppOps isolation fix is claimed.
 - Strict isolation must remain opt-in until these paths are implemented and device-tested.
 - This document does not claim full Android OS isolation; the host OS remains responsible for kernel and hardware services.
+
+## Persistence and migration risk
+
+The current package settings file is a positional Android `Parcel` stream. `BPackageSettings` writes its package, app ID, install options, then a count and map of per-user `BPackageUserState` values. Each user state currently writes exactly three bytes (installed, stopped, hidden). Appending fields directly without a versioned migration strategy can make existing package settings unreadable or misaligned.
+
+For this reason, the first implementation should not silently change the existing parcel layout. A separate versioned permission-state file (keyed by package and virtual user) or a backward-compatible, explicitly versioned settings format should be evaluated. The implementation must handle corrupt or absent permission state as denied in strict mode, never as granted.
+
+## Additional AppOps risks confirmed in source
+
+The current AppOps proxy has broad permissive behavior beyond a simple package-name rewrite:
+
+- The generic `invoke` path returns default values for every method whose name starts with `check`, `note`, or `start`.
+- Its integer default is `AppOpsManager.MODE_ALLOWED`.
+- Explicit hooks for `checkPackage`, `checkOperation`, `checkOperationForDevice`, `noteProxyOperation`, `noteOperation`, `checkOpNoThrow`, `startOp`, and `startOpNoThrow` also return allowed.
+- The generic exception handler can convert a `SecurityException` into an allowed default.
+
+These behaviors can bypass host AppOps enforcement and do not represent a virtual per-guest AppOps ledger. They must be reviewed as a separate security-sensitive change; changing all methods to denied without method-specific return semantics could also break guest apps or framework calls.

@@ -101,11 +101,27 @@ public final class BVirtualPermissionStore {
         return persist();
     }
 
-    public synchronized void clearUser() {
+    /**
+     * Deletes persisted grants before a virtual user is removed. A failed delete
+     * leaves this store invalid so stale grants cannot be read or recreated in
+     * the current process; callers must abort user removal and report failure.
+     */
+    public synchronized boolean clearUser() {
         grants.clear();
         loaded = true;
-        valid = true;
-        file.delete();
+        valid = false;
+        File base = file.getBaseFile();
+        File backup = new File(base.getPath() + ".bak");
+        try {
+            file.delete();
+            if (base.exists() || backup.exists()) {
+                return false;
+            }
+            valid = true;
+            return true;
+        } catch (Throwable deleteFailure) {
+            return false;
+        }
     }
 
     private void ensureLoaded() {

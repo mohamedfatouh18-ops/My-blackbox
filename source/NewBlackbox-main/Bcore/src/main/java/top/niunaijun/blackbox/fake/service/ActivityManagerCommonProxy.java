@@ -85,6 +85,7 @@ public class ActivityManagerCommonProxy {
                     BlackBoxCore.getContext().startActivity(consent);
                     return 0;
                 } catch (Throwable launchFailure) {
+                    BlackBoxCore.getBActivityManager().cancelGuestPermissionRequest(requestId);
                     Slog.e(TAG, "Unable to launch guest permission consent UI", launchFailure);
                     return -1;
                 }

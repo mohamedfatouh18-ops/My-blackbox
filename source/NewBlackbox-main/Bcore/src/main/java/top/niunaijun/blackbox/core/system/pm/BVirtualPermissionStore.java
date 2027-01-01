@@ -58,13 +58,19 @@ public final class BVirtualPermissionStore {
             return false;
         }
         ensureLoaded();
-        grants.add(key(packageName, permissionName));
+        // Do not turn a corrupt/unreadable store into a newly trusted grant
+        // merely because a caller attempted to grant a permission.
+        if (!valid) return false;
+        String entry = key(packageName, permissionName);
+        if (!grants.contains(entry) && grants.size() >= MAX_ENTRIES) return false;
+        grants.add(entry);
         return persist();
     }
 
     public synchronized boolean revoke(String packageName, String permissionName) {
         validateIdentity(packageName, permissionName);
         ensureLoaded();
+        if (!valid) return false;
         grants.remove(key(packageName, permissionName));
         return persist();
     }
@@ -72,6 +78,7 @@ public final class BVirtualPermissionStore {
     public synchronized boolean clearPackage(String packageName) {
         validatePackage(packageName);
         ensureLoaded();
+        if (!valid) return false;
         String prefix = packageName + SEPARATOR;
         Set<String> retained = new HashSet<>();
         for (String entry : grants) {

@@ -26,4 +26,13 @@ public class AppSystemEnvTest {
         assertFalse(AppSystemEnv.isGoogleProviderAuthority(null));
     }
 
+    @Test
+    public void strictIsolationBlocksHostFallbackForGoogleEvenWhenVirtualCopyExists() {
+        assertTrue(AppSystemEnv.shouldBlockHostGooglePackageFallback(true, "com.google.android.gms"));
+        assertTrue(AppSystemEnv.shouldBlockHostGooglePackageFallback(true, "com.android.vending"));
+        assertFalse(AppSystemEnv.shouldBlockHostGooglePackageFallback(false, "com.google.android.gms"));
+        assertFalse(AppSystemEnv.shouldBlockHostGooglePackageFallback(true, "com.example.app"));
+        assertFalse(AppSystemEnv.shouldBlockHostGooglePackageFallback(true, null));
+    }
+
 }

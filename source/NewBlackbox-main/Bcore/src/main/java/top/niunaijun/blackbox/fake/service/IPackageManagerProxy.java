@@ -245,6 +245,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                         new Intent().setPackage(pkg), BActivityThread.getUserId())) {
                     return -1;
                 }
+                // In strict isolation, resolve only virtual packages or explicitly
+                // allowlisted host system packages. Do not ask the host PM about
+                // arbitrary guest-supplied package names.
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                        && !AppSystemEnv.isOpenPackage(pkg)) {
+                    return -1;
+                }
             }
             MethodParameterUtils.replaceFirstAppPkg(args);
             return method.invoke(who, args);
@@ -505,6 +512,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String target = (args != null && args.length > 0 && args[0] instanceof String) ? (String) args[0] : "";
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (BlackBoxCore.getBPackageManager().isInstalled(target, BActivityThread.getUserId())
+                    || !AppSystemEnv.isOpenPackage(target))) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "BLOCKED",
+                            "getInstallerPackageName_host_fallback");
+                }
+                // Virtual install-source metadata is not persisted yet.
+                return null;
+            }
             if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
                 NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "ALLOWED", "getInstallerPackageName");
             }
@@ -517,6 +534,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String target = (args != null && args.length > 0 && args[0] instanceof String) ? (String) args[0] : "";
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (BlackBoxCore.getBPackageManager().isInstalled(target, BActivityThread.getUserId())
+                    || !AppSystemEnv.isOpenPackage(target))) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "BLOCKED",
+                            "getInstallSourceInfo_host_fallback");
+                }
+                // Virtual install-source metadata is not persisted yet.
+                return null;
+            }
             if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
                 NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "ALLOWED", "getInstallSourceInfo");
             }
@@ -550,6 +577,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (origUid == BlackBoxCore.getHostUid()) {
                 String appPkg = BActivityThread.getAppPackageName();
                 return appPkg != null ? new String[]{appPkg} : null;
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", String.valueOf(origUid), "BLOCKED",
+                            "getPackagesForUid_host_fallback");
+                }
+                return new String[0];
             }
             return method.invoke(who, args);
         }

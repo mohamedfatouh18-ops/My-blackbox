@@ -248,3 +248,13 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - This closes an ordering gap where a permission-controller request could be forwarded through an earlier activity-routing branch rather than reaching the guest consent broker.
 - The broker still depends on a valid guest activity token, the Android 10 Binder argument layout, and successful host consent Activity launch. If consent Activity launch fails after registration, the request remains pending until its existing 60-second expiry; explicit cancellation on launch failure remains a follow-up hardening item.
 - CI and EMUI runtime validation for these latest ordering changes are pending; no device-level permission behavior is claimed as verified.
+
+
+### Explicit cancellation of abandoned guest permission requests (2027-01-01)
+
+- Added a host-authorized `cancelGuestPermissionRequest(requestId)` Binder method and a matching client wrapper.
+- Added one-shot opaque-ID cancellation to `GuestPermissionRequestStore`; cancellation is scoped by searching the per-user stores and removing only the exact pending ID.
+- The production activity-routing hook now cancels the just-registered request if launching the host consent Activity throws, rather than leaving it pending until the 60-second expiry.
+- The cancellation method rejects callers whose Binder UID is not the host UID. It does not expose package/user selection to the caller; the opaque ID is the only selector.
+- This change addresses the launch-failure leak only. Activity dismissal, process death, activity destruction and TTL cleanup remain handled by existing lifecycle cleanup paths.
+- AIDL generation, compile/unit tests, CI and EMUI runtime behavior must still be verified before this change is considered validated.

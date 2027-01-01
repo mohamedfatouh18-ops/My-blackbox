@@ -656,11 +656,9 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     return false;
                 }
             }
-            // Also remove stale grants for packages no longer present in mPackages.
-            if (!BVirtualPermissionStore.forUser(userId).clearUser()) {
-                Slog.e(TAG, "Unable to clear virtual permission store for userId=" + userId);
-                return false;
-            }
+            // BUserManagerService owns the final whole-user permission-store wipe.
+            // Keeping that operation in one place avoids duplicate deletion and
+            // makes the user-removal sequence explicit and retryable.
             return true;
         }
     }

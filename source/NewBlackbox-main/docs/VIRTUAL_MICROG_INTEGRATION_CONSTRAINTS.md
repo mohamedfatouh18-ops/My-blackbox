@@ -43,3 +43,33 @@ The upstream release notes distinguish Huawei builds from ordinary custom-ROM bu
 ## Acceptance criteria
 
 The feature is complete only when instrumentation tests prove that the guest sees the intended microG package and virtual signature behavior while host PackageManager queries remain unchanged, followed by device testing on supported Android 10 firmware. Merely displaying an "installed" status is not sufficient.
+
+## Device-specific blocker: Huawei EMUI 12 / Android 10
+
+The target device family uses Huawei's stock framework. The upstream Huawei `-hw` GmsCore flavor contains a Huawei signature-differentiation integration (the `com.huawei.signature.diff` service/provider/receiver contract), which is not equivalent to Android's generic `FAKE_PACKAGE_SIGNATURE` permission. A virtual permission grant cannot create or authorize a host Huawei signature service.
+
+A public upstream issue opened on 2026-12-09 reports an EMUI 12 / Android 10 failure for the Huawei flavor because the required Huawei permission/service authorization is unavailable. Treat this as a reported compatibility risk, not as proof that every Huawei model/build behaves identically. The target nova 7 SE must be tested directly before selecting a supported flavor.
+
+### Required implementation direction
+
+- Do not silently install the Huawei `-hw` flavor and report success based only on package presence.
+- Keep the ordinary upstream GmsCore build and Huawei `-hw` build as distinct selectable candidates; validate each APK's package name, SDK range, signing certificate and version before virtual installation.
+- For a fully virtualized path, implement the Android generic spoofing contract in the guest PackageManager only. It must be allowlisted to the official microG package identity and explicitly declared guest packages, and must never alter host PackageManager results.
+- Cover every signature observation path used by Android 10 clients: legacy `GET_SIGNATURES`, signing-certificate queries, package-to-package signature checks, permission checks and self-check diagnostics. A single permission hook is not sufficient.
+- Do not grant signature spoofing to arbitrary guest apps. Verify the microG signer against a pinned, maintained upstream trust source and require explicit guest-side authorization for any additional package.
+- Keep Huawei's host signature service unavailable to guest apps in strict isolation unless a reviewed, narrow bridge is deliberately designed and separately approved. Such a bridge would be a host dependency and must not be described as full isolation.
+- Do not use root, bootloader unlock, system partition modification, Shizuku privilege escalation, or changes to EMUI as an implicit prerequisite.
+
+### Completion gates for the four requested integration stages
+
+1. **Acquire and validate:** import official upstream microG artifacts selected by the user; reject unknown package IDs, unsupported SDK levels, duplicate/conflicting packages and untrusted signers.
+2. **Virtual installation:** install into the selected BlackBox virtual user; verify package metadata, components, providers, services and persistence after app/container restart.
+3. **Guest signature compatibility:** implement and test the generic signature-spoofing contract inside the virtual PackageManager only; verify that host PackageManager results are byte-for-byte unchanged.
+4. **Service integration:** verify account registration/token callbacks, GSF compatibility, FCM registration and delivery, location APIs and app-specific Google API behavior independently. Report each capability as supported, unsupported or untested; never infer success from installation.
+
+The existing `GoogleServicesSetupActivity` currently installs a legacy four-package Google stack (`com.google.android.gsf.login`, `com.google.android.gsf`, `com.google.android.gms`, `com.android.vending`). That flow is not a microG installer and its "all packages present" state must not be presented as microG readiness. A separate microG-aware setup flow is required before this feature can be called implemented.
+
+### Target-device acceptance
+
+No microG integration may be marked complete for Huawei nova 7 SE until a device run confirms the selected official build's own Self-Check, guest signature behavior, host isolation, service binding and the individual account/push/API tests. CI compilation alone cannot establish these runtime properties.
+

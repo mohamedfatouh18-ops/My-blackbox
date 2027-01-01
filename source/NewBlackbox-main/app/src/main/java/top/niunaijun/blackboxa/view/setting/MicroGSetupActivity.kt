@@ -11,6 +11,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import top.niunaijun.blackboxa.microg.MicroGArtifactValidator
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -32,7 +33,7 @@ class MicroGSetupActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24) }
         root.addView(TextView(this).apply {
             textSize = 15f
-            text = "اختر ملفات microG الرسمية لفحص اسم الحزمة وإصدار Android وشهادة التوقيع. هذه المرحلة لا تثبّت الملفات ولا تغيّر خدمات الهاتف."
+            text = "اختر ملفات microG لفحص اسم الحزمة وإصدار Android وشهادة التوقيع. الفحص لا يثبت الملفات ولا يغيّر خدمات الهاتف."
         })
         root.addView(Button(this).apply {
             text = "اختيار ملفات microG APK"
@@ -42,7 +43,7 @@ class MicroGSetupActivity : AppCompatActivity() {
         root.addView(resultView)
         root.addView(TextView(this).apply {
             textSize = 14f
-            text = "\nالتثبيت معطّل مؤقتاً: لم نربط بعد بصمات توقيع موثوقة من مصدر microG الرسمي بمسار التثبيت الافتراضي. ظهور اسم الحزمة أو بصمة الشهادة لا يثبت وحده أصالة الملف."
+            text = "\nحالة الأمان: التثبيت معطّل. لا توجد حالياً بصمات توقيع موثوقة معتمدة من مصدر microG الرسمي، ولا يوجد مسار تثبيت افتراضي مكتمل. لذلك سيرفض الفاحص أي ملف حتى لو كان اسم الحزمة صحيحاً."
         })
         setContentView(ScrollView(this).apply { addView(root) })
     }
@@ -60,22 +61,44 @@ class MicroGSetupActivity : AppCompatActivity() {
                     }
                     val info = getArchiveInfo(file.absolutePath) ?: throw IllegalArgumentException("ملف APK غير صالح")
                     val role = when (info.packageName) {
-                        "com.google.android.gms" -> "microG Services Core"
-                        "com.android.vending" -> "microG Companion / Store"
-                        else -> "حزمة غير معروفة"
+                        "com.google.android.gms" -> MicroGArtifactValidator.Role.GMS_CORE
+                        "com.android.vending" -> MicroGArtifactValidator.Role.COMPANION_STORE
+                        else -> null
                     }
                     val minSdk = info.applicationInfo?.minSdkVersion ?: -1
-                    val fingerprints = signerCertificates(info).map { sha256(it) }
+                    val certificates = signerCertificates(info)
+                    val validation = role?.let {
+                        MicroGArtifactValidator.validate(
+                            role = it,
+                            packageName = info.packageName ?: "",
+                            minSdkVersion = minSdk,
+                            currentSdkVersion = Build.VERSION.SDK_INT,
+                            signerCertificates = certificates,
+                            trustedSignerSha256 = emptySet()
+                        )
+                    }
                     output += buildString {
                         appendLine("الملف " + (index + 1))
-                        appendLine("الدور: " + role)
-                        appendLine("Package: " + info.packageName)
+                        appendLine("الدور: " + when (role) {
+                            MicroGArtifactValidator.Role.GMS_CORE -> "microG Services Core"
+                            MicroGArtifactValidator.Role.COMPANION_STORE -> "microG Companion / Store"
+                            null -> "حزمة غير مسموح بها"
+                        })
+                        appendLine("Package: " + (info.packageName ?: "غير معروف"))
                         appendLine("Version: " + (info.versionName ?: "غير معروف"))
-                        appendLine("minSdk: " + if (minSdk >= 0) minSdk else "غير معروف")
+                        appendLine("minSdk: " + if (minSdk >= 1) minSdk else "غير معروف")
                         appendLine("إصدار Android الحالي: " + Build.VERSION.SDK_INT)
-                        appendLine("التوافق المبدئي: " + if (minSdk in 1..Build.VERSION.SDK_INT) "نعم" else "غير مؤكد/غير متوافق")
-                        appendLine("عدد شهادات التوقيع: " + fingerprints.size)
-                        fingerprints.forEach { appendLine("SHA-256: " + it) }
+                        appendLine("عدد شهادات التوقيع: " + certificates.size)
+                        certificates.map { sha256(it) }.forEach { appendLine("SHA-256: " + it) }
+                        appendLine("نتيجة سياسة التحقق: " + when (validation?.failure) {
+                            MicroGArtifactValidator.Failure.NONE -> "مقبول وفق بيانات الثقة الحالية"
+                            MicroGArtifactValidator.Failure.PACKAGE_NOT_ALLOWED -> "PACKAGE_NOT_ALLOWED"
+                            MicroGArtifactValidator.Failure.MIN_SDK_UNSUPPORTED -> "MIN_SDK_UNSUPPORTED"
+                            MicroGArtifactValidator.Failure.SIGNER_MISSING -> "SIGNER_MISSING"
+                            MicroGArtifactValidator.Failure.SIGNER_NOT_TRUSTED -> "SIGNER_NOT_TRUSTED — بصمة التوقيع غير معتمدة؛ التثبيت مرفوض"
+                            null -> "PACKAGE_NOT_ALLOWED — الحزمة ليست ضمن الأدوار المسموح بها"
+                        })
+                        appendLine("التثبيت: مرفوض/غير متاح في هذه المرحلة")
                     }
                 } catch (error: Exception) {
                     output += "الملف " + (index + 1) + ": فشل الفحص — " + (error.message ?: error.javaClass.simpleName)

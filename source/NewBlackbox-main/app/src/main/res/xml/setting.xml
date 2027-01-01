@@ -12,8 +12,8 @@
 
         <Preference
                 app:key="microg_setup"
-                app:title="microG — فحص ملفات خدمات Google البديلة"
-                app:summary="فحص APK وبصمة التوقيع؛ التثبيت لا يزال محجوباً حتى اكتمال التحقق الرسمي" />
+                app:title="microG — تثبيت خدمات Google البديلة داخل الحاوية"
+                app:summary="فحص توقيع ملفات microG الرسمية وتثبيتها والتحقق منها داخل المستخدم الافتراضي" />
 
         <Preference
                 app:key="check_app_update"

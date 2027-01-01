@@ -73,6 +73,29 @@ public class AppSystemEnv {
         return isGooglePackage(packageName) && !isVirtualGooglePackageInstalled(packageName, userId);
     }
 
+    /**
+     * Blocks content-provider authority lookups that would otherwise fall back to
+     * a Google package installed only on the host device.
+     */
+    public static boolean shouldBlockHostGoogleProviderFallback(String authority, int userId) {
+        if (!VirtualizationPolicy.isStrictIsolationEnabled() || authority == null) {
+            return false;
+        }
+        String[] prefixes = {
+                "com.google.android.gms",
+                "com.google.android.gsf",
+                "com.google.android.gsf.login",
+                "com.android.vending"
+        };
+        for (String packageName : prefixes) {
+            if ((authority.equals(packageName) || authority.startsWith(packageName + "."))
+                    && !isVirtualGooglePackageInstalled(packageName, userId)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isOpenPackage(ComponentName componentName) {
         return componentName != null && isOpenPackage(componentName.getPackageName());
     }

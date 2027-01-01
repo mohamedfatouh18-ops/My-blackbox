@@ -213,3 +213,13 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Source inspection confirmed that the app-side `BActivityManager.get()` wrapper exposes `completeGuestPermissionRequest(String, int[])`, and the framework-side wrapper exposes the registration method used by `ActivityManagerCommonProxy`.
 - A cleanup issue was found in the consent Activity: an unused `TextView` instance duplicated the dialog message. It is removed in the follow-up cleanup; this is not a behavior change.
 - Remaining high-risk items are unchanged: the startActivity hook's failure return value and pending-request expiry behavior need validation; the hidden Android 10 Activity result dispatch must be verified on EMUI 12; and mixed allow/deny decisions, process/activity death, persistence failure, and per-user isolation still need automated and device tests.
+
+
+### CI compile failure and Android 10 result-extra correction (2027-01-01)
+
+- The workflow triggered by consent UI cleanup commit `ed8cdd4e9fb2f40de9afb76e2a6bc42721a6e18c` completed with failure in the unit-test/build job. The failure occurred during `:Bcore:compileDebugJavaWithJavac`, before tests could run.
+- Exact compiler errors: Android SDK `PackageManager` does not expose `EXTRA_REQUEST_PERMISSIONS_NAMES` or `EXTRA_REQUEST_PERMISSIONS_RESULTS`. These names were referenced by the guest callback implementation as if they were public SDK constants.
+- Corrected the callback to use the Android 10 intent extra keys as literal strings: `android.content.pm.extra.REQUEST_PERMISSIONS_NAMES` and `android.content.pm.extra.REQUEST_PERMISSIONS_RESULTS`. This is a source correction only; it is not yet build-verified.
+- Fix commit: `55182e13bd5c335bc2ad8df7d7dc8e204d27490e`. At the time of this documentation update, no push or pull-request workflow run had yet been returned for that exact commit.
+- The CI log also reports duplicate permission declarations in the Bcore manifest. They are warnings, not the cause of this build failure; clean them separately after verifying whether both declarations are intentionally needed.
+- Do not claim the broker compiles or that Android 10 callback delivery works until the corrected commit passes CI and is runtime-tested on the target device.

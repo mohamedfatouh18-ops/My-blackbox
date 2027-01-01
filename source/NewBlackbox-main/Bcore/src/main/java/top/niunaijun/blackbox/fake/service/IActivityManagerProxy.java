@@ -923,6 +923,23 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
+    private static boolean isAudioPermission(String permission) {
+        if (permission == null) return false;
+        return permission.equals(Manifest.permission.RECORD_AUDIO)
+                || permission.equals(Manifest.permission.CAPTURE_AUDIO_OUTPUT)
+                || permission.equals(Manifest.permission.MODIFY_AUDIO_SETTINGS)
+                || permission.equals("android.permission.FOREGROUND_SERVICE_MICROPHONE")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_CAMERA")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_LOCATION")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_HEALTH")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_DATA_SYNC")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_SPECIAL_USE")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_PHONE_CALL")
+                || permission.equals("android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE");
+    }
+
     @ProxyMethod("checkUriPermission")
     public static class checkUriPermission extends MethodHook {
         @Override

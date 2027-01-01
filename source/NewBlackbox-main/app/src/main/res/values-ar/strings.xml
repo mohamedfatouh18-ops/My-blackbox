@@ -142,4 +142,14 @@
     <string name="google_diag_embedded_bridge">لا توجد حزمة GMS افتراضية؛ يستخدم التطبيق جسر التوافق المدمج</string>
     <string name="google_diag_warning">وجود الحزم أو توقيعاتها لا يثبت عمل تسجيل الدخول أو مزامنة الحسابات أو الإشعارات أو Play Store أو Integrity. يلزم اختبار فعلي لكل خدمة.</string>
     <string name="google_all_accepted">الحزم الأربع موجودة داخل مدير الحزم الافتراضي. هذا لا يعني أن خدمات Google تعمل.</string>
+
+    <string name="google_choose_all_apks">اختيار جميع ملفات خدمات Google وتثبيتها تلقائياً</string>
+    <string name="google_missing_count">المكونات التي لم تُثبت بعد: %1$d</string>
+    <string name="google_installing_batch">جارٍ التثبيت بالترتيب الصحيح…</string>
+    <string name="google_batch_validating">جارٍ فحص %1$d من ملفات APK…</string>
+    <string name="google_unexpected_package">هذا الملف ليس من حزم Google المطلوبة: %1$s</string>
+    <string name="google_duplicate_package">تم اختيار ملفين للحزمة نفسها: %1$s</string>
+    <string name="google_batch_failed">فشل تثبيت %1$s: %2$s</string>
+    <string name="google_batch_success">تم تثبيت %1$d مكون. المكونات المتبقية: %2$d</string>
+    <string name="google_batch_incomplete">بعض المكونات ما زالت غير مثبتة؛ أعد اختيار ملفاتها فقط.</string>
 </resources>

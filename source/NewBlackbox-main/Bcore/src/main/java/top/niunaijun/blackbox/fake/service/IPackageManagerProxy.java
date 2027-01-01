@@ -426,9 +426,8 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String type = MethodParameterUtils.getFirstParam(args, String.class);
             int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
             int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
-            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
-                return ParceledListSliceCompat.create(new ArrayList<ResolveInfo>());
-            }
+            // This resolver is virtual-only; query the in-container package manager
+            // even when the matching Google package is installed in the virtual user.
             List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
                     .queryIntentActivities(intent, flags, type, BActivityThread.getUserId());
             return ParceledListSliceCompat.create(resolves);
@@ -443,9 +442,8 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String type = MethodParameterUtils.getFirstParam(args, String.class);
             int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
             int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
-            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
-                return ParceledListSliceCompat.create(new ArrayList<ResolveInfo>());
-            }
+            // This resolver is virtual-only; query the in-container package manager
+            // even when the matching Google package is installed in the virtual user.
             List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
                     .queryIntentServices(intent, flags, BActivityThread.getUserId());
             return ParceledListSliceCompat.create(resolves);
@@ -457,18 +455,20 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
-            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
-                return BuildCompat.isN()
-                        ? ParceledListSliceCompat.create(new ArrayList<ResolveInfo>())
-                        : new ArrayList<ResolveInfo>();
-            }
-            if (AppSystemEnv.targetsHostGooglePackage(intent)) {
-                return method.invoke(who, args);
-            }
             String type = MethodParameterUtils.getFirstParam(args, String.class);
             int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
             int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
-            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager().queryBroadcastReceivers(intent, flags, type, BActivityThread.getUserId());
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryBroadcastReceivers(intent, flags, type, BActivityThread.getUserId());
+            if (resolves == null) {
+                resolves = new ArrayList<>();
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
+                // No virtual receiver matched; do not leak a receiver from the host phone.
+            } else if (AppSystemEnv.targetsHostGooglePackage(intent)) {
+                return method.invoke(who, args);
+            }
             Slog.d(TAG, "queryIntentReceivers: " + resolves);
 
             

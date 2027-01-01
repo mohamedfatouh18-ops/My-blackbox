@@ -158,6 +158,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (resolveInfo != null) {
                 return resolveInfo;
             }
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BlackBoxCore.getUserId())) {
+                return null;
+            }
             return method.invoke(who, args);
         }
     }

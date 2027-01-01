@@ -234,3 +234,38 @@ This review is based on the current `fix/android10-webview-gms` source at
 No code-level duplicate suppression is applied in this review because the
 available source does not yet provide a safe event identity that distinguishes
 duplicate proxy callbacks from two legitimate identical broadcasts.
+
+## Uninstall failure-path follow-up (2027-01-02)
+
+A further source review of `BPackageManagerService.uninstallPackageAsUserInternal`
+found an important distinction between a successful uninstall and cleanup failures:
+
+- The package installer can report success, after which virtual-permission cleanup
+  is attempted. If that persistence step fails, the method returns before package
+  user state is removed and before `onPackageUninstalled` is called.
+- For a non-final user, package-state removal is then attempted and rolled back
+  in memory if `ps.save()` fails. In that failure path, the method again returns
+  before `onPackageUninstalled`.
+- As a result, the host-side manifest receiver registrations can remain present
+  after the guest app's data directory has already been removed. The package
+  manager's retained installed state can also still make the package appear
+  eligible for receiver resolution, even though process startup may no longer
+  succeed.
+
+This is not evidence of cross-user delivery, and it does not justify blindly
+unregistering the receiver: the failed persistence path intentionally retains
+package metadata so cleanup can be retried. It does mean uninstall cleanup is
+not fully transactional across app-data removal, permission-state persistence,
+package-state persistence, and host receiver registration.
+
+Before changing this path, define a recoverable state transition. A retry must
+be able to distinguish (a) an actually installed user whose data is intact from
+(b) a user whose app data was removed but whose metadata was retained after a
+persistence failure. Receiver registration should follow that durable state,
+not just the in-memory `installed` bit. Add fault-injection tests for permission
+store save failure and package-settings save failure, and verify that a retry
+either completes cleanup or restores a usable installation without duplicate
+or stale host registrations.
+
+No code change is made here: the current installer contract and rollback behavior
+must be inspected before deciding which state can safely be committed or retried.

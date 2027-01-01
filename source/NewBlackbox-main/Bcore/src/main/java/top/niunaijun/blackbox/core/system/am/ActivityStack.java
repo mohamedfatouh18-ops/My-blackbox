@@ -305,11 +305,17 @@ public class ActivityStack {
 
     private Intent startActivityProcess(int userId, Intent intent, ActivityInfo
             info, ActivityRecord record) {
+        Slog.i(TAG, "LAUNCH_DIAG process start package=" + info.packageName
+                + " activity=" + info.name + " process=" + info.processName + " userId=" + userId);
         ProxyActivityRecord stubRecord = new ProxyActivityRecord(userId, info, intent, record);
         ProcessRecord targetApp = BProcessManagerService.get().startProcessLocked(info.packageName, info.processName, userId, -1, Binder.getCallingPid());
         if (targetApp == null) {
+            Slog.e(TAG, "LAUNCH_DIAG process creation returned null package=" + info.packageName
+                    + " activity=" + info.name + " userId=" + userId);
             throw new RuntimeException("Unable to create process, name:" + info.name);
         }
+        Slog.i(TAG, "LAUNCH_DIAG process ready package=" + info.packageName
+                + " bpid=" + targetApp.bpid + " userId=" + userId);
         return getStartStubActivityIntentInner(intent, targetApp.bpid, userId, stubRecord, info);
     }
 
@@ -386,7 +392,7 @@ public class ActivityStack {
             Slog.d(TAG, "realStartActivityLocked res=" + result + " intent=" + intent);
             return result != null ? result : ActivityManagerCompat.START_CANCELED;
         } catch (Throwable e) {
-            Slog.e(TAG, "realStartActivityLocked failed", e);
+            Slog.e(TAG, "LAUNCH_DIAG realStartActivityLocked failed intent=" + intent, e);
         }
         return ActivityManagerCompat.START_CANCELED;
     }

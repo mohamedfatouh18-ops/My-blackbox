@@ -145,6 +145,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         synchronized (userSpace.mStack) {
             userSpace.mStack.onActivityDestroyed(process.userId, token);
         }
+        userSpace.mGuestPermissionRequests.cancelActivity(process.userId, token);
     }
 
     @Override
@@ -158,6 +159,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         synchronized (userSpace.mStack) {
             userSpace.mStack.onFinishActivity(process.userId, token);
         }
+        userSpace.mGuestPermissionRequests.cancelActivity(process.userId, token);
     }
 
     @Override
@@ -333,6 +335,19 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     @Override
     public void restartProcess(String packageName, String processName, int userId) throws RemoteException {
         BProcessManagerService.get().restartAppProcess(packageName, processName, userId);
+    }
+
+    /** Cancel pending guest permission prompts owned by a process that is exiting. */
+    public void cancelGuestPermissionRequestsForProcess(ProcessRecord process) {
+        if (process == null) return;
+        UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
+        userSpace.mGuestPermissionRequests.cancelProcess(process);
+    }
+
+    /** Cancel all pending guest permission prompts before a virtual user is deleted. */
+    public void cancelGuestPermissionRequestsForUser(int userId) {
+        UserSpace userSpace = getOrCreateSpaceLocked(userId);
+        userSpace.mGuestPermissionRequests.cancelUser(userId);
     }
 
     public int getTestDisplayId(int userId) {

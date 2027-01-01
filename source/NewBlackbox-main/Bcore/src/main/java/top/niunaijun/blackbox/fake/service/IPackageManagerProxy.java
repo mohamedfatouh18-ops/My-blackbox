@@ -748,8 +748,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return bridgeOverride;
             }
             if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
-                    && AppSystemEnv.isGooglePackage(packageName)) {
+                    && AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    packageName,
+                    AppSystemEnv.isVirtualGooglePackageInstalled(packageName, BActivityThread.getUserId()))) {
                 return PackageManager.PERMISSION_GRANTED;
+            }
+            if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
+                    && top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                return PackageManager.PERMISSION_DENIED;
             }
 
             if (isAudioPermission(permission)) {

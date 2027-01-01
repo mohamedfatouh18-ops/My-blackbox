@@ -4,7 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.os.Bundle
 import android.widget.TextView
-import top.niunaijun.blackbox.BlackBoxCore
+import top.niunaijun.blackbox.fake.frameworks.BActivityManager
 
 /**
  * Host-owned consent UI for a single authenticated guest permission request.
@@ -83,7 +83,7 @@ class GuestPermissionConsentActivity : Activity() {
             else android.content.pm.PackageManager.PERMISSION_DENIED
         }
         val delivered = runCatching {
-            BlackBoxCore.getBActivityManager()
+            BActivityManager.get()
                 .completeGuestPermissionRequest(requestId, results)
         }.getOrDefault(false)
         if (!delivered) {

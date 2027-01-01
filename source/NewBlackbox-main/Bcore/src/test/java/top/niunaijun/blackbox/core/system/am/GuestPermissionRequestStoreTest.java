@@ -88,6 +88,29 @@ public class GuestPermissionRequestStoreTest {
     }
 
     @Test
+    public void cancelRequestRemovesOnlyMatchingOpaqueId() {
+        GuestPermissionRequestStore store = new GuestPermissionRequestStore();
+        Object owner = new Object();
+        IBinder token = new Binder();
+        String first = store.register(owner, token, 0, "guest.one", null, 1,
+                new String[]{"android.permission.CAMERA"});
+        String second = store.register(owner, token, 0, "guest.two", null, 2,
+                new String[]{"android.permission.RECORD_AUDIO"});
+
+        assertNotNull(first);
+        assertNotNull(second);
+        assertEquals(2, store.size());
+        assertFalse(store.cancelRequest("unknown-request-id"));
+        assertTrue(store.cancelRequest(first));
+        assertFalse(store.cancelRequest(first));
+        assertEquals(1, store.size());
+        GuestPermissionRequestStore.PendingRequest remaining = store.consumeForHost(second, 1);
+        assertNotNull(remaining);
+        assertEquals("guest.two", remaining.packageName);
+        assertEquals(0, store.size());
+    }
+
+    @Test
     public void rejectsInvalidAndOversizedRequests() {
         GuestPermissionRequestStore store = new GuestPermissionRequestStore();
         Object process = new Object();

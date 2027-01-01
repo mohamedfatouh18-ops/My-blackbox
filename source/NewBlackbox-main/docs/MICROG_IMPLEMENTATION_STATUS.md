@@ -223,3 +223,12 @@ No runtime behavior or physical-device test is claimed by this audit. The findin
 - Fix commit: `55182e13bd5c335bc2ad8df7d7dc8e204d27490e`. At the time of this documentation update, no push or pull-request workflow run had yet been returned for that exact commit.
 - The CI log also reports duplicate permission declarations in the Bcore manifest. They are warnings, not the cause of this build failure; clean them separately after verifying whether both declarations are intentionally needed.
 - Do not claim the broker compiles or that Android 10 callback delivery works until the corrected commit passes CI and is runtime-tested on the target device.
+
+
+### Successful CI and Android 10 callback-path source verification (2027-01-01)
+
+- CI run #368 for commit `32876ad2b8ea271539f0ac1bca8457b887189f62` completed successfully. The job passed setup, Android SDK/NDK installation, Gradle wrapper setup, unit tests, debug APK/native library build, and artifact upload.
+- Uploaded artifact: `new-black-box-arm64` (12,786,328 bytes; artifact ID `18414870488`; expires 2027-01-15). This confirms a CI debug build artifact exists; it does not establish runtime compatibility on the Huawei device.
+- Corrected a stale unit-test call to `consumeForHost(requestId, expectedPermissionCount)` so the host-consumption one-shot test exercises the current API signature.
+- Cross-checked Android 10 AOSP `Activity.dispatchActivityResult(String, int, int, Intent, String)`: when `resultWho` begins with the framework runtime-permission prefix, this method routes to `dispatchRequestPermissionsResult`, which reads the two permission-name/result extras and calls `onRequestPermissionsResult`. The current broker callback uses this dispatch entry point and Android 10 extra-key strings. This validates the intended framework dispatch route at source level only; runtime reflection access, Activity/Fragment delivery, and EMUI 12 behavior remain unverified.
+- Remaining device tests: request permissions from a guest Activity and Fragment; test mixed grant/deny; confirm persistence and `checkSelfPermission`; verify revocation and user isolation; test process/activity death and consent-UI launch failure. Do not mark the permission broker runtime-complete until these pass on Android 10/EMUI 12.

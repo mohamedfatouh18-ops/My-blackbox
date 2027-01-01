@@ -145,6 +145,16 @@ public class AppSystemEnv {
     }
 
     /**
+     * The compatibility permission is granted only to a Google component that is
+     * actually installed in the active virtual user when strict isolation is enabled.
+     * This is permission gating only; it does not synthesize or spoof APK signatures.
+     */
+    public static boolean shouldGrantFakePackageSignaturePermission(
+            boolean strictIsolation, String packageName, boolean installedInVirtualUser) {
+        return isGooglePackage(packageName) && (!strictIsolation || installedInVirtualUser);
+    }
+
+    /**
      * Returns {@code true} when a virtual Google / microG package is installed inside
      * BlackBox for {@code userId}.
      */

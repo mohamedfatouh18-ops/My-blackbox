@@ -135,3 +135,60 @@ The generic `invoke` fallback no longer converts a caught `SecurityException` or
 This is a narrow fail-open correction only. It does **not** remove the earlier prefix-based `check/note/start` bypass, does not repair the explicit permissive method hooks, and does not implement virtual permission evaluation. Those remain unresolved and must not be described as fixed. The explicit `FinishOp` hook and generic `finish*` behavior also still require method-specific lifecycle work.
 
 Verification remains source/commit-level until the Android CI job completes successfully and runtime behavior is tested.
+
+
+## Pass-through proxy and dispatcher verification (2027-01-01)
+
+The current `IAppOpsManagerProxy` was re-fetched from branch
+`fix/android10-webview-gms` at commit
+`861cca73694d65d43b364a2983961ee2013eb73a`.
+
+Confirmed from source:
+
+- The class contains no `@ProxyMethod` / `@ProxyMethods` inner hook classes and no
+  `onBindMethod()` overrides. Its previous explicit permissive hooks and
+  prefix-based `invoke` override are no longer present.
+- `ClassInvocationStub.injectHook()` creates the proxy, calls `inject()`, then
+  binds annotation hooks. Its `invoke()` implementation delegates to
+  `method.invoke(mBase, args)` when no enabled hook exists.
+- Therefore, for methods without a hook, the current AppOps proxy is a
+  pass-through to the platform service. It does not currently implement
+  guest-specific AppOps decisions or rewrite attribution.
+- `BinderInvocationStub.transact()` forwards raw Binder transactions to the
+  base binder, while local-interface calls are routed through the dynamic
+  Java proxy. The actual guest AppOps path depends on how the framework obtains
+  and calls the service; both paths must be covered by device/instrumentation
+  tests before claiming virtual enforcement.
+- The injection code also attempts to replace the cached
+  `AppOpsManager.mService` when present and replaces the ServiceManager cache.
+  This preserves interception coverage, but it is not proof that every vendor
+  framework call uses the proxy.
+
+## CI verification for the pass-through change
+
+GitHub Actions run `53132689998` (run number 207), associated with commit
+`861cca73694d65d43b364a2983961ee2013eb73a`, completed with conclusion
+`success`. Its job `Unit tests and Android artifacts` completed these steps
+successfully:
+
+1. Checkout
+2. Set up JDK 21
+3. Install Android SDK and NDK
+4. Run unit tests
+5. Build debug APK and libraries
+6. Upload debug artifacts
+
+The run uploaded artifact `new-black-box-arm64` (12,746,275 bytes). This is a
+CI Debug artifact, not a release-signed APK and not a device-compatibility
+result. No Huawei nova 7 SE installation or runtime test is established by
+this workflow.
+
+## Current implementation boundary
+
+The pass-through state is intentionally conservative: it removes fabricated
+AppOps success but does not provide virtual AppOps isolation. The next safe
+implementation must first add tests around the dispatcher and actual Android 10
+service invocation path, then introduce method-specific guest handling only
+where package/UID/attribution semantics and return contracts are proven. Do
+not claim that the virtual permission store is enforcing AppOps until that
+integration and its tests exist.

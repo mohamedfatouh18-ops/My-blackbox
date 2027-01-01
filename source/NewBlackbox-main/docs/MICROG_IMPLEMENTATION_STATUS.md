@@ -63,6 +63,12 @@ A source review of the virtual package manager found the following items that mu
 No runtime behavior or physical-device test is claimed by this audit. The findings are source-level observations only.
 
 
+### Signature-permission checker scope correction (2027-01-01)
+
+- The `IPermissionCheckerProxy` previously returned a granted result unconditionally for `android.permission.FAKE_PACKAGE_SIGNATURE`. This bypassed the guest package and virtual-user checks used by the other permission hooks.
+- The checker now grants this compatibility permission only when it is executing in an initialized guest process and that exact guest package is `com.google.android.gms` installed for the active virtual user. Other guest packages are denied; host-side calls fall through to the platform implementation.
+- This is permission gating only. It does not spoof signer certificates or enable Android signature spoofing. Build and runtime validation remain required.
+
 ### Guest runtime-permission consent flow gap (2027-01-01)
 
 - The per-user permission store and `grantVirtualPermission()` / `revokeVirtualPermission()` APIs exist, and strict-mode permission checks consult the virtual store.

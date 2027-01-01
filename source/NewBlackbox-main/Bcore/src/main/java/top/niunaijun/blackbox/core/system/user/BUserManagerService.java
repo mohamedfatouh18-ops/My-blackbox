@@ -82,8 +82,11 @@ public class BUserManagerService extends IBUserManagerService.Stub implements IS
     public void deleteUser(int userId) throws RemoteException {
         synchronized (mUserLock) {
             synchronized (mUsers) {
+                if (!top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore
+                        .forUser(userId).clearUser()) {
+                    throw new RemoteException("Unable to securely delete virtual permission state");
+                }
                 BPackageManagerService.get().deleteUser(userId);
-                top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore.forUser(userId).clearUser();
 
                 mUsers.remove(userId);
                 saveUserInfoLocked();

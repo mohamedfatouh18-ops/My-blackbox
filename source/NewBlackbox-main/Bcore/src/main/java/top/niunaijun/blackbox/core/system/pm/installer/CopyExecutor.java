@@ -92,6 +92,22 @@ public class CopyExecutor implements Executor {
                 }
             }
 
+            // Back up obsolete split APKs as part of the same rollback set.
+            // Without this, upgrading from a split package to a smaller split set
+            // (or to a base-only APK) leaves old split files beside the new package.
+            File[] existingFiles = appDir.listFiles();
+            if (existingFiles == null) {
+                throw new IOException("Cannot enumerate existing package files");
+            }
+            for (File existing : existingFiles) {
+                String name = existing.getName();
+                if (existing.isFile() && name.startsWith("split_")
+                        && name.endsWith(".apk") && !targetSplits.contains(existing)) {
+                    targetSplits.add(existing);
+                    backupSplits.add(new File(appDir, name + ".backup" + suffix));
+                }
+            }
+
             if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
                 if (!stagedLib.mkdirs() && !stagedLib.isDirectory()) {
                     throw new IOException("Cannot create staged native library directory");

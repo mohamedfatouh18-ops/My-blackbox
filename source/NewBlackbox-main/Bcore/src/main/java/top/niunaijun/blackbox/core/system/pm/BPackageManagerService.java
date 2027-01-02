@@ -596,14 +596,20 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
                 List<Integer> userIds = new ArrayList<>(ps.getUserIds());
-                if (userIds.isEmpty()) {
-                    Slog.e(TAG, "Refusing bulk uninstall without user state for " + packageName);
+                if (userIds.isEmpty() && ps.hasOtherInstalledUsers(-1)) {
+                    // Do not delete shared files while an installed user is still
+                    // recorded. An empty user-state map is otherwise a valid retry
+                    // point after a previous attempt persisted all user removals.
+                    Slog.e(TAG, "Refusing bulk uninstall while installed users remain: "
+                            + packageName);
                     return;
                 }
 
-                // First remove every user's private data while preserving the
-                // shared APK directory. Only after all per-user cleanup and
-                // permission persistence succeeds may the shared files go away.
+                // Persist each user-state removal before proceeding. If a later
+                // user or shared-file cleanup fails, a retry can resume from the
+                // remaining records instead of treating already-cleaned users as
+                // still installed.
+                int lastUserId = userIds.isEmpty() ? -1 : userIds.get(userIds.size() - 1);
                 for (Integer userId : userIds) {
                     int result = BPackageInstallerService.get()
                             .uninstallPackageAsUser(ps, false, userId);
@@ -617,17 +623,30 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                                 + " userId=" + userId);
                         return;
                     }
+
+                    BPackageUserState previousState = ps.userState.get(userId);
+                    BPackageUserState previousStateCopy = previousState == null
+                            ? null : new BPackageUserState(previousState);
+                    ps.removeUser(userId);
+                    if (!ps.save()) {
+                        if (previousStateCopy != null) {
+                            ps.userState.put(userId, previousStateCopy);
+                        }
+                        Slog.e(TAG, "Unable to persist bulk package state removal for "
+                                + packageName + " userId=" + userId);
+                        return;
+                    }
                     onPackageUninstalled(packageName, false, userId);
                 }
 
                 int removeResult = BPackageInstallerService.get()
-                        .removeSharedApp(ps, userIds.get(userIds.size() - 1));
+                        .removeSharedApp(ps, lastUserId);
                 if (removeResult < 0) {
                     Slog.e(TAG, "Unable to remove shared app files for " + packageName
                             + " result=" + removeResult);
                     return;
                 }
-                onPackageUninstalled(packageName, true, userIds.get(userIds.size() - 1));
+                onPackageUninstalled(packageName, true, lastUserId);
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }

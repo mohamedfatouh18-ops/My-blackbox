@@ -1069,7 +1069,11 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     private void rebuildComponentResolver() {
         synchronized (mPackages) {
-            mComponentResolver.removeAllComponents();
+            // ComponentResolver exposes package-scoped removal only.
+            // Remove the currently indexed package components before rebuilding.
+            for (BPackageSettings value : mPackages.values()) {
+                mComponentResolver.removeAllComponents(value.pkg);
+            }
             for (BPackageSettings value : mPackages.values()) {
                 mComponentResolver.addAllComponents(value.pkg);
             }

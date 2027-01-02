@@ -185,7 +185,8 @@ public class FileUtils {
                     count += deleteDir(new File(dir, file));
                 }
                 // Do not attempt to remove the parent while children may remain.
-                if (dir.list() == null || dir.list().length != 0) {
+                String[] remaining = dir.list();
+                if (remaining == null || remaining.length != 0) {
                     return count;
                 }
             }

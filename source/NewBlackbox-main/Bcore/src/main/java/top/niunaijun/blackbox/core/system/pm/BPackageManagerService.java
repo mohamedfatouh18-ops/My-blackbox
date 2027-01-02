@@ -66,6 +66,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     final Map<String, BPackageSettings> mPackages = mSettings.mPackages;
     final Object mInstallLock = new Object();
+    // Host package-change broadcasts may arrive while the virtual package
+    // manager is being constructed. Serialize them with install/uninstall and
+    // keep them from scanning until the initial systemReady scan has finished.
+    private volatile boolean mSystemReady = false;
 
     public static BPackageManagerService get() {
         return sService;
@@ -87,7 +91,15 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             String action = intent.getAction();
             if (!TextUtils.isEmpty(action)) {
                 if ("android.intent.action.PACKAGE_ADDED".equals(action) || "android.intent.action.PACKAGE_REMOVED".equals(action)) {
-                    mSettings.scanPackage();
+                    synchronized (mInstallLock) {
+                        // The initial scan in systemReady() will observe changes
+                        // received before readiness. Later scans must not overlap
+                        // install, update, or uninstall filesystem transactions.
+                        if (mSystemReady) {
+                            mSettings.scanPackage();
+                            rebuildComponentResolver();
+                        }
+                    }
                 }
             }
         }
@@ -1055,12 +1067,27 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         return new ArrayList<>(mPackages.values());
     }
 
+    private void rebuildComponentResolver() {
+        synchronized (mPackages) {
+            mComponentResolver.removeAllComponents();
+            for (BPackageSettings value : mPackages.values()) {
+                mComponentResolver.addAllComponents(value.pkg);
+            }
+        }
+    }
+
     @Override
     public void systemReady() {
-        mSettings.scanPackage();
-        for (BPackageSettings value : mPackages.values()) {
-            mComponentResolver.removeAllComponents(value.pkg);
-            mComponentResolver.addAllComponents(value.pkg);
+        synchronized (mInstallLock) {
+            if (mSystemReady) {
+                return;
+            }
+            mSettings.scanPackage();
+            rebuildComponentResolver();
+            // Publish readiness only after package settings and components are
+            // reconstructed. A receiver waiting on mInstallLock will then run
+            // a serialized follow-up scan if its broadcast arrived meanwhile.
+            mSystemReady = true;
         }
     }
 }

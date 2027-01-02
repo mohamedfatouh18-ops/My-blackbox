@@ -147,10 +147,14 @@ public class CopyExecutor implements Executor {
             }
 
             targetBase.setReadOnly();
-            newSplitPaths = new String[targetSplits.size()];
-            for (int i = 0; i < targetSplits.size(); i++) {
-                targetSplits.get(i).setReadOnly();
-                newSplitPaths[i] = targetSplits.get(i).getAbsolutePath();
+            // Only splits staged from the incoming package belong in the new
+            // package metadata. targetSplits also contains obsolete destinations
+            // retained solely so their previous files can be backed up/removed.
+            newSplitPaths = new String[stagedSplits.size()];
+            for (int i = 0; i < stagedSplits.size(); i++) {
+                File committedSplit = targetSplits.get(i);
+                committedSplit.setReadOnly();
+                newSplitPaths[i] = committedSplit.getAbsolutePath();
             }
 
             // Update parsed package paths only after the filesystem commit.

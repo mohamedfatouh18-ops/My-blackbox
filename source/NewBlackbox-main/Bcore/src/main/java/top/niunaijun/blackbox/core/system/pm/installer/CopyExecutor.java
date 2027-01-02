@@ -23,7 +23,10 @@ public class CopyExecutor implements Executor {
             return -1;
         }
         if (!option.isFlag(InstallOption.FLAG_STORAGE)) {
-            return 0;
+            // Preserve the legacy behavior for non-storage installs: native
+            // libraries still need to be made available to the guest package.
+            return option.isFlag(InstallOption.FLAG_SYSTEM)
+                    ? 0 : copyNativeLibrariesOnly(ps);
         }
 
         File appDir = BEnvironment.getAppDir(ps.pkg.packageName);
@@ -169,6 +172,45 @@ public class CopyExecutor implements Executor {
                 if (staged.exists()) FileUtils.deleteDir(staged);
             }
             if (stagedLib.exists()) FileUtils.deleteDir(stagedLib);
+        }
+    }
+
+    private static int copyNativeLibrariesOnly(BPackageSettings ps) {
+        File appDir = BEnvironment.getAppDir(ps.pkg.packageName);
+        File staged = new File(appDir, "lib.stage-" + android.os.Process.myPid()
+                + "-" + System.nanoTime());
+        File target = BEnvironment.getAppLibDir(ps.pkg.packageName);
+        File backup = new File(appDir, "lib.backup-" + android.os.Process.myPid()
+                + "-" + System.nanoTime());
+        boolean backedUp = false;
+        boolean committed = false;
+        try {
+            if (!appDir.isDirectory() || !appDir.canWrite() || !staged.mkdirs()) {
+                throw new IOException("Cannot create native library staging directory");
+            }
+            List<File> apks = new ArrayList<>();
+            if (ps.pkg.baseCodePath != null) apks.add(new File(ps.pkg.baseCodePath));
+            if (ps.pkg.splitCodePaths != null) {
+                for (String split : ps.pkg.splitCodePaths) {
+                    if (split != null && !split.isEmpty()) apks.add(new File(split));
+                }
+            }
+            NativeUtils.copyNativeLib(apks, staged);
+            if (target.exists()) {
+                requireRename(target, backup);
+                backedUp = true;
+            }
+            requireRename(staged, target);
+            committed = true;
+            if (backup.exists()) FileUtils.deleteDir(backup);
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            if (committed) FileUtils.deleteDir(target);
+            if (backedUp && backup.exists()) backup.renameTo(target);
+            return -1;
+        } finally {
+            if (staged.exists()) FileUtils.deleteDir(staged);
         }
     }
 

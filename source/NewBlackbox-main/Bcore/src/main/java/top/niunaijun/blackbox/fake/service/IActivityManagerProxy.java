@@ -884,8 +884,22 @@ public class IActivityManagerProxy extends ClassInvocationStub {
     public static class checkPermission extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            MethodParameterUtils.replaceLastUid(args);
             String permission = (String) args[0];
+
+            // Strict guest checks must be resolved from the virtual permission store
+            // before legacy allowlists or host UID rewriting can grant access.
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && BActivityThread.isThreadInit()) {
+                String guestPackage = BActivityThread.getAppPackageName();
+                int guestUserId = BActivityThread.getUserId();
+                if (guestPackage != null
+                        && BlackBoxCore.getBPackageManager().isInstalled(guestPackage, guestUserId)) {
+                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                            .checkVirtualPermission(guestPackage, permission, guestUserId);
+                }
+            }
+
+            MethodParameterUtils.replaceLastUid(args);
             Integer bridgeOverride = top.niunaijun.blackbox.bridge.GuestBridgePlugins.checkPermissionOverride(permission);
             if (bridgeOverride != null) {
                 return bridgeOverride;
@@ -894,24 +908,21 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     || permission.equals(Manifest.permission.SEND_SMS)) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-            
-            
+
             if (isAudioPermission(permission)) {
                 Slog.d(TAG, "ActivityManager checkPermission: Granting audio permission: " + permission);
                 return PackageManager.PERMISSION_GRANTED;
             }
 
-            
             if (isStorageOrMediaPermission(permission)) {
                 Slog.d(TAG, "ActivityManager checkPermission: Granting storage/media permission: " + permission);
                 return PackageManager.PERMISSION_GRANTED;
             }
-            
+
             return method.invoke(who, args);
         }
     }
 
-    
     private static boolean isAudioPermission(String permission) {
         if (permission == null) return false;
         return permission.equals(Manifest.permission.RECORD_AUDIO)

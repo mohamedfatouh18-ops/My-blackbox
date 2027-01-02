@@ -161,18 +161,33 @@ public class FileUtils {
     }
 
     public static int deleteDir(File dir) {
+        if (dir == null || !dir.exists()) {
+            return 0;
+        }
         int count = 0;
         if (dir.isDirectory()) {
             boolean link = false;
             try {
                 link = isSymlink(dir);
             } catch (Exception e) {
-                
+                // If link inspection fails, do not recurse through an uncertain path.
+                return count;
             }
             if (!link) {
                 String[] children = dir.list();
+                // A null listing means the directory could not be enumerated.
+                // Preserve it and report no successful deletion rather than
+                // throwing or deleting a non-empty directory blindly.
+                if (children == null) {
+                    return count;
+                }
                 for (String file : children) {
                     count += deleteDir(new File(dir, file));
+                }
+                // Do not attempt to remove the parent while children may remain.
+                String[] remaining = dir.list();
+                if (remaining == null || remaining.length != 0) {
+                    return count;
                 }
             }
         }

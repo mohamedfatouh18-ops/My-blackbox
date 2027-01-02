@@ -9,5 +9,6 @@ import java.util.Map;
 public class UserSpace {
     public final ActiveServices mActiveServices = new ActiveServices();
     public final ActivityStack mStack = new ActivityStack();
+    public final GuestPermissionRequestStore mGuestPermissionRequests = new GuestPermissionRequestStore();
     public final Map<IBinder, PendingIntentRecord> mIntentSenderRecords = new HashMap<>();
 }

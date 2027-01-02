@@ -450,13 +450,11 @@ public class BPackage implements Parcelable {
         }
 
         public SigningDetails(PackageParser.SigningDetails signingDetails) {
-            if (signingDetails == null) {
-                this.signatures = null;
-            } else if (signingDetails.pastSigningCertificates == null) {
-                this.signatures = signingDetails.signatures;
-            } else {
-                this.signatures = signingDetails.pastSigningCertificates;
-            }
+            // PackageInfo.signatures and SigningInfo.getApkContentsSigners() must
+            // expose the current APK signer(s), not the historical rotation chain.
+            // The legacy parcel model stores only one Signature[] and therefore
+            // cannot faithfully preserve pastSigningCertificates / rotation flags.
+            this.signatures = signingDetails == null ? null : signingDetails.signatures;
         }
 
         protected SigningDetails(Parcel in) {

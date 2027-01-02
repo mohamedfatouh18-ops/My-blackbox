@@ -20,7 +20,25 @@ public class IPermissionCheckerProxy extends SimpleSystemServiceProxy {
                 return override == PackageManager.PERMISSION_GRANTED ? 0 : 2;
             }
             if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(perm)) {
-                return 0;
+                // This compatibility permission is guest-scoped. Never grant it
+                // to arbitrary callers or merely because a Google package exists
+                // on the host device.
+                if (top.niunaijun.blackbox.app.BActivityThread.isThreadInit()) {
+                    String guestPackage = top.niunaijun.blackbox.app.BActivityThread.getAppPackageName();
+                    int guestUserId = top.niunaijun.blackbox.app.BActivityThread.getUserId();
+                    boolean installedInGuest = guestPackage != null
+                            && top.niunaijun.blackbox.core.env.AppSystemEnv
+                                    .isVirtualGooglePackageInstalled(guestPackage, guestUserId);
+                    if (top.niunaijun.blackbox.core.env.AppSystemEnv
+                            .shouldGrantFakePackageSignaturePermission(
+                                    top.niunaijun.blackbox.core.env.VirtualizationPolicy
+                                            .isStrictIsolationEnabled(),
+                                    guestPackage, installedInGuest)) {
+                        return 0;
+                    }
+                    return 2;
+                }
+                // Host-side callers retain the platform's original decision.
             }
         }
         return super.invoke(proxy, method, args);

@@ -5,6 +5,16 @@
 
 
     <PreferenceCategory app:title="@string/other">
+        <SwitchPreferenceCompat
+                app:key="strict_isolation"
+                app:title="@string/strict_isolation_title"
+                app:summary="@string/strict_isolation_summary" />
+
+        <Preference
+                app:key="microg_setup"
+                app:title="microG — تثبيت خدمات Google البديلة داخل الحاوية"
+                app:summary="فحص توقيع ملفات microG الرسمية وتثبيتها والتحقق منها داخل المستخدم الافتراضي" />
+
         <Preference
                 app:key="check_app_update"
                 app:title="@string/update_check_now" />

@@ -96,23 +96,62 @@ public class IPermissionManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            if (args != null && args.length > 0 && args[0] instanceof String) {
-                String perm = (String) args[0];
-                Integer override = top.niunaijun.blackbox.bridge.GuestBridgePlugins.checkPermissionOverride(perm);
-                if (override != null) {
-                    return override;
+            String perm = args != null && args.length > 0 && args[0] instanceof String
+                    ? (String) args[0] : null;
+            if (perm == null) {
+                return method.invoke(who, args);
+            }
+
+            boolean strictIsolation =
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled();
+            boolean guestThread = strictIsolation
+                    && top.niunaijun.blackbox.app.BActivityThread.isThreadInit();
+            String guestPackage = guestThread
+                    ? top.niunaijun.blackbox.app.BActivityThread.getAppPackageName() : null;
+            int userId = guestThread
+                    ? top.niunaijun.blackbox.app.BActivityThread.getUserId() : 0;
+
+            if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(perm)) {
+                if (replacePkg && args.length > 1 && args[1] instanceof String) {
+                    guestPackage = (String) args[1];
                 }
-                if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(perm)) {
+                if (top.niunaijun.blackbox.core.env.AppSystemEnv
+                        .shouldGrantFakePackageSignaturePermission(
+                                strictIsolation,
+                                guestPackage,
+                                top.niunaijun.blackbox.core.env.AppSystemEnv
+                                        .isVirtualGooglePackageInstalled(guestPackage, userId))) {
                     return PackageManager.PERMISSION_GRANTED;
+                }
+                if (strictIsolation) return PackageManager.PERMISSION_DENIED;
+                return PackageManager.PERMISSION_GRANTED;
+            }
+
+            if (guestThread && !replacePkg && args.length > 1 && args[1] instanceof Integer
+                    && ((Integer) args[1]) == top.niunaijun.blackbox.app.BActivityThread.getUid()
+                    && guestPackage != null
+                    && BlackBoxCore.getBPackageManager().isInstalled(guestPackage, userId)) {
+                return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                        .checkVirtualPermission(guestPackage, perm, userId);
+            }
+
+            Integer override = top.niunaijun.blackbox.bridge.GuestBridgePlugins.checkPermissionOverride(perm);
+            if (override != null) {
+                return override;
+            }
+
+            if (replacePkg && args.length > 1 && args[1] instanceof String) {
+                String packageName = (String) args[1];
+                int packageUserId = top.niunaijun.blackbox.app.BActivityThread.getUserId();
+                if (BlackBoxCore.getBPackageManager().isInstalled(packageName, packageUserId)) {
+                    if (strictIsolation) {
+                        return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                                .checkVirtualPermission(packageName, perm, packageUserId);
+                    }
+                    args[1] = BlackBoxCore.getHostPkg();
                 }
             }
             if (replacePkg) {
-                if (args != null && args.length > 1 && args[1] instanceof String) {
-                    String pkg = (String) args[1];
-                    if (BlackBoxCore.getBPackageManager().isInstalled(pkg, top.niunaijun.blackbox.app.BActivityThread.getUserId())) {
-                        args[1] = BlackBoxCore.getHostPkg();
-                    }
-                }
                 MethodParameterUtils.replaceFirstAppPkg(args);
             }
             return method.invoke(who, args);

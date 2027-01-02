@@ -3,6 +3,8 @@ package top.niunaijun.blackboxa.app
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import android.util.Log
 import top.niunaijun.blackbox.BlackBoxCore
 
@@ -22,8 +24,14 @@ class App : Application() {
     }
 
     override fun attachBaseContext(base: Context?) {
+        val localizedBase = base?.let { original ->
+            val configuration = Configuration(original.resources.configuration)
+            configuration.setLocale(Locale("ar"))
+            configuration.setLayoutDirection(Locale("ar"))
+            original.createConfigurationContext(configuration)
+        }
         try {
-            super.attachBaseContext(base)
+            super.attachBaseContext(localizedBase)
 
             try {
                 BlackBoxCore.get().closeCodeInit()
@@ -32,22 +40,22 @@ class App : Application() {
             }
 
             try {
-                BlackBoxCore.get().onBeforeMainApplicationAttach(this, base)
+                BlackBoxCore.get().onBeforeMainApplicationAttach(this, localizedBase)
             } catch (e: Exception) {
                 Log.e("App", "Error in onBeforeMainApplicationAttach: ${e.message}")
             }
 
-            mContext = base!!
+            mContext = localizedBase!!
 
             try {
-                AppManager.doAttachBaseContext(base)
+                AppManager.doAttachBaseContext(localizedBase)
             } catch (e: Exception) {
                 Log.e("App", "Error in doAttachBaseContext: ${e.message}")
             }
 
             try {
 
-                BlackBoxCore.get().onAfterMainApplicationAttach(this, base)
+                BlackBoxCore.get().onAfterMainApplicationAttach(this, localizedBase)
 
             } catch (e: Exception) {
 
@@ -56,8 +64,8 @@ class App : Application() {
             }
         } catch (e: Exception) {
             Log.e("App", "Critical error in attachBaseContext: ${e.message}")
-            if (base != null) {
-                mContext = base
+            if (localizedBase != null) {
+                mContext = localizedBase
             }
         }
     }

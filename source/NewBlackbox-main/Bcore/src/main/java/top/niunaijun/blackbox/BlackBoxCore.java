@@ -1105,6 +1105,7 @@ public class BlackBoxCore extends ClientConfiguration {
 
     /** Returns whether the launch request was dispatched. The launcher may start the guest asynchronously. */
     public boolean launchApk(String packageName, int userId) {
+        Slog.i(TAG, "LAUNCH_DIAG begin package=" + packageName + " userId=" + userId);
         onBeforeMainLaunchApk(packageName, userId);
         
         
@@ -1126,9 +1127,16 @@ public class BlackBoxCore extends ClientConfiguration {
 
         Intent launchIntentForPackage = getBPackageManager().getLaunchIntentForPackage(packageName, userId);
         if (launchIntentForPackage == null) {
+            Slog.e(TAG, "LAUNCH_DIAG no launch intent package=" + packageName + " userId=" + userId);
             return false;
         }
-        return startActivity(launchIntentForPackage, userId);
+        Slog.i(TAG, "LAUNCH_DIAG resolved intent package=" + packageName
+                + " component=" + launchIntentForPackage.getComponent()
+                + " action=" + launchIntentForPackage.getAction());
+        boolean dispatched = startActivity(launchIntentForPackage, userId);
+        Slog.i(TAG, "LAUNCH_DIAG startActivity dispatched=" + dispatched
+                + " package=" + packageName + " userId=" + userId);
+        return dispatched;
     }
     public boolean isInstalled(String packageName, int userId) {
         return getBPackageManager().isInstalled(packageName, userId);

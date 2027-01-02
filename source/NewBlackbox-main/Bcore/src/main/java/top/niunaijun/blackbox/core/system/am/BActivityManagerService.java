@@ -145,6 +145,7 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         synchronized (userSpace.mStack) {
             userSpace.mStack.onActivityDestroyed(process.userId, token);
         }
+        userSpace.mGuestPermissionRequests.cancelActivity(process.userId, token);
     }
 
     @Override
@@ -157,6 +158,111 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
         synchronized (userSpace.mStack) {
             userSpace.mStack.onFinishActivity(process.userId, token);
+        }
+        userSpace.mGuestPermissionRequests.cancelActivity(process.userId, token);
+    }
+
+    @Override
+    public String registerGuestPermissionRequest(IBinder activityToken, String resultWho,
+                                                 int requestCode, String[] permissionNames) {
+        int callingPid = Binder.getCallingPid();
+        ProcessRecord process = BProcessManagerService.get().findProcessByPid(callingPid);
+        if (process == null || process.pid != callingPid || process.info == null
+                || process.info.packageName == null || activityToken == null) {
+            return null;
+        }
+
+        String packageName = process.info.packageName;
+        if (!mPms.areDeclaredGrantableRuntimePermissions(packageName, permissionNames,
+                process.userId)) {
+            return null;
+        }
+
+        UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
+        synchronized (userSpace.mStack) {
+            if (!userSpace.mStack.isLiveActivityOwnedBy(process.userId, activityToken,
+                    process, packageName)) {
+                return null;
+            }
+            return userSpace.mGuestPermissionRequests.register(process, activityToken,
+                    process.userId, packageName, resultWho, requestCode, permissionNames);
+        }
+    }
+
+    @Override
+    public boolean cancelGuestPermissionRequest(String requestId) {
+        if (Binder.getCallingUid() != BlackBoxCore.getHostUid() || requestId == null) {
+            return false;
+        }
+        synchronized (mUserSpace) {
+            for (UserSpace space : mUserSpace.values()) {
+                if (space.mGuestPermissionRequests.cancelRequest(requestId)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    @Override
+    public boolean completeGuestPermissionRequest(String requestId, int[] grantResults) {
+        if (Binder.getCallingUid() != BlackBoxCore.getHostUid()
+                || requestId == null || grantResults == null || grantResults.length == 0
+                || grantResults.length > GuestPermissionRequestStore.MAX_PERMISSIONS_PER_REQUEST) {
+            return false;
+        }
+        for (int result : grantResults) {
+            if (result != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && result != android.content.pm.PackageManager.PERMISSION_DENIED) {
+                return false;
+            }
+        }
+
+        GuestPermissionRequestStore.PendingRequest request = null;
+        synchronized (mUserSpace) {
+            for (UserSpace space : mUserSpace.values()) {
+                request = space.mGuestPermissionRequests.consumeForHost(requestId, grantResults.length);
+                if (request != null) break;
+            }
+        }
+        if (request == null) return false;
+
+        ProcessRecord owner = (ProcessRecord) request.ownerProcess;
+        if (owner == null || owner.bActivityThread == null || owner.pid <= 0
+                || BProcessManagerService.get().findProcessByPid(owner.pid) != owner) {
+            return false;
+        }
+        UserSpace ownerSpace = getOrCreateSpaceLocked(request.userId);
+        synchronized (ownerSpace.mStack) {
+            if (!ownerSpace.mStack.isLiveActivityOwnedBy(request.userId,
+                    request.activityToken, owner, request.packageName)) {
+                return false;
+            }
+        }
+        android.content.pm.PackageInfo guestPackage = mPms.getPackageInfo(
+                request.packageName, android.content.pm.PackageManager.GET_PERMISSIONS, request.userId);
+        if (guestPackage == null || guestPackage.requestedPermissions == null) return false;
+        java.util.Set<String> declared = new java.util.HashSet<>(
+                java.util.Arrays.asList(guestPackage.requestedPermissions));
+        for (String permissionName : request.permissionNames) {
+            if (!declared.contains(permissionName)) return false;
+        }
+        if (!mPms.areDeclaredGrantableRuntimePermissions(request.packageName,
+                request.permissionNames, request.userId)) return false;
+        if (!top.niunaijun.blackbox.core.system.pm.BVirtualPermissionStore.forUser(request.userId)
+                .applyDecisions(request.packageName, request.copyPermissionNames(),
+                        grantResults.clone(), declared)) {
+            Slog.e(TAG, "Unable to persist guest permission decision; result not dispatched");
+            return false;
+        }
+        try {
+            owner.bActivityThread.dispatchPermissionRequestResult(request.activityToken,
+                    request.resultWho, request.requestCode, request.copyPermissionNames(),
+                    grantResults.clone());
+            return true;
+        } catch (RemoteException error) {
+            Slog.e(TAG, "Unable to return guest permission decision to owner process", error);
+            return false;
         }
     }
 
@@ -333,6 +439,19 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     @Override
     public void restartProcess(String packageName, String processName, int userId) throws RemoteException {
         BProcessManagerService.get().restartAppProcess(packageName, processName, userId);
+    }
+
+    /** Cancel pending guest permission prompts owned by a process that is exiting. */
+    public void cancelGuestPermissionRequestsForProcess(ProcessRecord process) {
+        if (process == null) return;
+        UserSpace userSpace = getOrCreateSpaceLocked(process.userId);
+        userSpace.mGuestPermissionRequests.cancelProcess(process);
+    }
+
+    /** Cancel all pending guest permission prompts before a virtual user is deleted. */
+    public void cancelGuestPermissionRequestsForUser(int userId) {
+        UserSpace userSpace = getOrCreateSpaceLocked(userId);
+        userSpace.mGuestPermissionRequests.cancelUser(userId);
     }
 
     public int getTestDisplayId(int userId) {

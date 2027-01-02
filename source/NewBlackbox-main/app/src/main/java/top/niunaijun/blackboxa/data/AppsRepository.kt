@@ -434,11 +434,13 @@ class AppsRepository {
     }
 
     fun launchApk(packageName: String, userId: Int, launchLiveData: MutableLiveData<Boolean>) {
+        Log.i(TAG, "LAUNCH_DIAG request package=$packageName userId=$userId")
         try {
             val result = BlackBoxCore.get().launchApk(packageName, userId)
+            Log.i(TAG, "LAUNCH_DIAG dispatch result=$result package=$packageName userId=$userId")
             launchLiveData.postValue(result)
-        } catch (e: Exception) {
-            Log.e(TAG, "Error launching APK: ${e.message}")
+        } catch (t: Throwable) {
+            Log.e(TAG, "LAUNCH_DIAG repository exception package=$packageName userId=$userId", t)
             launchLiveData.postValue(false)
         }
     }

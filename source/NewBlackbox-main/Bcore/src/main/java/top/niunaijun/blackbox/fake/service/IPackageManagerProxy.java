@@ -14,6 +14,7 @@ import android.util.Log;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -88,27 +89,21 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         addMethodHook(new XiaomiSecurityBypass());
     }
 
+    /**
+     * PackageManager hooks execute in the process that owns the guest Binder proxy.
+     * Use BlackBox's process initialization marker instead of guessing from stack
+     * frames: guest applications may call through framework/reflection frames that
+     * contain no application class, while host-side internal calls may contain
+     * unrelated application frames.
+     */
     private static boolean isGuestInitiatedCall() {
-        StackTraceElement[] trace = Thread.currentThread().getStackTrace();
-        for (StackTraceElement el : trace) {
-            String cls = el.getClassName();
-            if (cls == null
-                    || cls.startsWith("dalvik.")
-                    || cls.startsWith("java.")
-                    || cls.startsWith("javax.")
-                    || cls.startsWith("sun.")
-                    || cls.startsWith("com.sun.")
-                    || cls.startsWith("jdk.")
-                    || cls.startsWith("libcore.")
-                    || cls.startsWith("android.")
-                    || cls.startsWith("com.android.")
-                    || cls.startsWith("top.niunaijun.blackbox.")
-                    || cls.startsWith("$Proxy")) {
-                continue;
-            }
-            return true;
-        }
-        return false;
+        return BActivityThread.isThreadInit();
+    }
+
+    private static boolean shouldBlockGuestHostPackageMetadata(String packageName) {
+        return AppSystemEnv.shouldBlockHostPackageMetadata(
+                top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg());
     }
 
     private static boolean isSuspiciousPackageProbe(String pkg) {
@@ -140,6 +135,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (resolveInfo != null) {
                 return resolveInfo;
             }
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BlackBoxCore.getUserId())) {
+                return null;
+            }
             return method.invoke(who, args);
         }
     }
@@ -155,6 +153,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (resolveInfo != null) {
                 return resolveInfo;
             }
+            if (AppSystemEnv.shouldBlockHostGoogleFallback(intent, BlackBoxCore.getUserId())) {
+                return null;
+            }
             return method.invoke(who, args);
         }
     }
@@ -167,6 +168,103 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    /**
+     * Signature comparisons for installed virtual packages must use the virtual
+     * PackageManager database, never the host PackageManager. This deliberately
+     * reports the APK's real signer; it is not microG signature spoofing.
+     */
+    @ProxyMethod("checkSignatures")
+    public static class CheckSignatures extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 2
+                    || !(args[0] instanceof String) || !(args[1] instanceof String)) {
+                return method.invoke(who, args);
+            }
+            String first = (String) args[0];
+            String second = (String) args[1];
+            int userId = BActivityThread.getUserId();
+            boolean strict = top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled();
+            boolean firstVirtual = BlackBoxCore.getBPackageManager().isInstalled(first, userId);
+            boolean secondVirtual = BlackBoxCore.getBPackageManager().isInstalled(second, userId);
+            if (firstVirtual && secondVirtual) {
+                PackageInfo a = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        first, PackageManager.GET_SIGNATURES, userId);
+                PackageInfo b = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        second, PackageManager.GET_SIGNATURES, userId);
+                if (a == null || b == null || a.signatures == null || b.signatures == null
+                        || a.signatures.length == 0 || b.signatures.length == 0) {
+                    return PackageManager.SIGNATURE_NO_MATCH;
+                }
+                byte[][] firstSigners = new byte[a.signatures.length][];
+                byte[][] secondSigners = new byte[b.signatures.length][];
+                for (int i = 0; i < a.signatures.length; i++) {
+                    firstSigners[i] = a.signatures[i] == null ? null : a.signatures[i].toByteArray();
+                }
+                for (int i = 0; i < b.signatures.length; i++) {
+                    secondSigners[i] = b.signatures[i] == null ? null : b.signatures[i].toByteArray();
+                }
+                return AppSystemEnv.areSigningCertificateSetsEqual(firstSigners, secondSigners)
+                        ? PackageManager.SIGNATURE_MATCH : PackageManager.SIGNATURE_NO_MATCH;
+            }
+            if (strict && (isGuestInitiatedCall() || firstVirtual || secondVirtual
+                    || AppSystemEnv.isGooglePackage(first) || AppSystemEnv.isGooglePackage(second))) {
+                return PackageManager.SIGNATURE_UNKNOWN_PACKAGE;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
+    /**
+     * Checks only the real signing certificate of an installed virtual package.
+     * In strict isolation no host package lookup is permitted as a fallback.
+     */
+    @ProxyMethod("hasSigningCertificate")
+    public static class HasSigningCertificate extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (args == null || args.length < 3 || !(args[0] instanceof String)
+                    || !(args[1] instanceof byte[])) {
+                return method.invoke(who, args);
+            }
+            String packageName = (String) args[0];
+            byte[] certificate = (byte[]) args[1];
+            int certificateType = MethodParameterUtils.toInt(args[2]);
+            // Android defines RAW_X509 (0) and SHA256 (1) certificate inputs.
+            // Unknown types must not fall through to host data in strict guest mode.
+            if (certificateType != 0 && certificateType != 1) {
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                        && isGuestInitiatedCall()) return false;
+                return method.invoke(who, args);
+            }
+            if (certificate == null) return false;
+            int userId = BActivityThread.getUserId();
+            boolean installedVirtual = BlackBoxCore.getBPackageManager().isInstalled(packageName, userId);
+            if (installedVirtual) {
+                PackageInfo info = BlackBoxCore.getBPackageManager().getPackageInfo(
+                        packageName, PackageManager.GET_SIGNATURES, userId);
+                if (info == null || info.signatures == null) return false;
+                for (android.content.pm.Signature signature : info.signatures) {
+                    if (signature == null) continue;
+                    byte[] encoded = signature.toByteArray();
+                    if (certificateType == 0 && MessageDigest.isEqual(encoded, certificate)) {
+                        return true;
+                    }
+                    if (certificateType == 1) {
+                        byte[] digest = MessageDigest.getInstance("SHA-256").digest(encoded);
+                        if (MessageDigest.isEqual(digest, certificate)) return true;
+                    }
+                }
+                return false;
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (isGuestInitiatedCall() || AppSystemEnv.isGooglePackage(packageName))) {
+                return false;
+            }
+            return method.invoke(who, args);
+        }
+    }
+
     @ProxyMethod("getPackageInfo")
     public static class GetPackageInfo extends MethodHook {
         @Override
@@ -174,12 +272,22 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             String packageName = (String) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
 
+            if (AppSystemEnv.shouldBlockHostPackageMetadata(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "BLOCKED",
+                            "getPackageInfo_host_container_metadata,flags=" + flags);
+                }
+                return null;
+            }
+
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flags, BlackBoxCore.getUserId());
             if (packageInfo != null) {
                 if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()
                         && (flags & (PackageManager.GET_SIGNATURES | 0x08000000)) != 0) {
-                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "SPOOFED",
-                            "getPackageInfo_signature_query,flags=" + flags);
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "VIRTUAL",
+                            "virtual_package_info_signature_query; no signature spoofing,flags=" + flags);
                 }
                 boolean bridgePermPolicy = top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
                         && top.niunaijun.blackbox.bridge.GuestBridgePlugins.hasPermissionPolicy();
@@ -197,7 +305,11 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                                 continue;
                             }
                         }
-                        if (perm != null && (perm.equals(android.Manifest.permission.RECORD_AUDIO)
+                        // Legacy audio grants are compatibility-only. Strict isolation
+                        // must report the guest permission store's result without forcing
+                        // host-backed audio permissions to appear granted.
+                        if (!top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                                && perm != null && (perm.equals(android.Manifest.permission.RECORD_AUDIO)
                                 || perm.equals("android.permission.FOREGROUND_SERVICE_MICROPHONE")
                                 || perm.equals(android.Manifest.permission.MODIFY_AUDIO_SETTINGS)
                                 || perm.equals(android.Manifest.permission.CAPTURE_AUDIO_OUTPUT))) {
@@ -232,8 +344,26 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             if (args != null && args.length > 0 && args[0] instanceof String) {
                 String pkg = (String) args[0];
+                if (shouldBlockGuestHostPackageMetadata(pkg)) {
+                    if (NativeCore.isSfiAuditEnabled()) {
+                        NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", pkg, "BLOCKED",
+                                "getPackageUid_host_container_metadata");
+                    }
+                    return -1;
+                }
                 if (BlackBoxCore.getBPackageManager().isInstalled(pkg, BActivityThread.getUserId())) {
                     return BlackBoxCore.getHostUid();
+                }
+                if (AppSystemEnv.shouldBlockHostGoogleFallback(
+                        new Intent().setPackage(pkg), BActivityThread.getUserId())) {
+                    return -1;
+                }
+                // In strict isolation, resolve only virtual packages or explicitly
+                // allowlisted host system packages. Do not ask the host PM about
+                // arbitrary guest-supplied package names.
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                        && !AppSystemEnv.isOpenPackage(pkg)) {
+                    return -1;
                 }
             }
             MethodParameterUtils.replaceFirstAppPkg(args);
@@ -245,6 +375,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetProviderInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getProviderInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ProviderInfo providerInfo = BlackBoxCore.getBPackageManager().getProviderInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -261,6 +400,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetReceiverInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getReceiverInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ActivityInfo receiverInfo = BlackBoxCore.getBPackageManager().getReceiverInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -277,6 +425,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
     public static class GetActivityInfo extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getActivityInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ActivityInfo activityInfo = BlackBoxCore.getBPackageManager().getActivityInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -294,6 +451,15 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ComponentName requestedComponent = (ComponentName) args[0];
+            if (shouldBlockGuestHostPackageMetadata(requestedComponent.getPackageName())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA",
+                            requestedComponent.getPackageName(), "BLOCKED",
+                            "getServiceInfo_host_container_metadata");
+                }
+                return null;
+            }
             ComponentName componentName = (ComponentName) args[0];
             int flags = MethodParameterUtils.toInt(args[1]);
             ServiceInfo serviceInfo = BlackBoxCore.getBPackageManager().getServiceInfo(componentName, flags, BlackBoxCore.getUserId());
@@ -368,6 +534,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 
             int flags = MethodParameterUtils.toInt(args[1]);
 
+            if (AppSystemEnv.shouldBlockHostPackageMetadata(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    isGuestInitiatedCall(), packageName, BlackBoxCore.getHostPkg())) {
+                if (NativeCore.isSfiAuditEnabled()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", packageName, "BLOCKED",
+                            "getApplicationInfo_host_container_metadata,flags=" + flags);
+                }
+                return null;
+            }
+
             ApplicationInfo applicationInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, flags, BlackBoxCore.getUserId());
             if (applicationInfo != null) {
                 if (top.niunaijun.blackbox.core.IOCore.get().isRedirectEnabled()
@@ -401,18 +577,57 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         }
     }
 
+    @ProxyMethod("queryIntentActivities")
+    public static class QueryIntentActivities extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            String type = MethodParameterUtils.getFirstParam(args, String.class);
+            int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
+            int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
+            // This resolver is virtual-only; query the in-container package manager
+            // even when the matching Google package is installed in the virtual user.
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentActivities(intent, flags, type, BActivityThread.getUserId());
+            return ParceledListSliceCompat.create(resolves);
+        }
+    }
+
+    @ProxyMethod("queryIntentServices")
+    public static class QueryIntentServices extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
+            String type = MethodParameterUtils.getFirstParam(args, String.class);
+            int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
+            int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
+            // This resolver is virtual-only; query the in-container package manager
+            // even when the matching Google package is installed in the virtual user.
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryIntentServices(intent, flags, BActivityThread.getUserId());
+            return ParceledListSliceCompat.create(resolves);
+        }
+    }
+
     @ProxyMethod("queryIntentReceivers")
     public static class QueryBroadcastReceivers extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             Intent intent = MethodParameterUtils.getFirstParam(args, Intent.class);
-            if (AppSystemEnv.targetsHostGooglePackage(intent)) {
-                return method.invoke(who, args);
-            }
             String type = MethodParameterUtils.getFirstParam(args, String.class);
             int flagsIndex = MethodParameterUtils.getIndex(args, Number.class);
             int flags = flagsIndex != -1 ? MethodParameterUtils.toInt(args[flagsIndex]) : 0;
-            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager().queryBroadcastReceivers(intent, flags, type, BActivityThread.getUserId());
+            List<ResolveInfo> resolves = BlackBoxCore.getBPackageManager()
+                    .queryBroadcastReceivers(intent, flags, type, BActivityThread.getUserId());
+            if (resolves == null) {
+                resolves = new ArrayList<>();
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && AppSystemEnv.shouldBlockHostGoogleFallback(intent, BActivityThread.getUserId())) {
+                // No virtual receiver matched; do not leak a receiver from the host phone.
+            } else if (AppSystemEnv.targetsHostGooglePackage(intent)) {
+                return method.invoke(who, args);
+            }
             Slog.d(TAG, "queryIntentReceivers: " + resolves);
 
             
@@ -433,6 +648,9 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             int flags = MethodParameterUtils.toInt(args[1]);
             ProviderInfo providerInfo = BlackBoxCore.getBPackageManager().resolveContentProvider(authority, flags, BActivityThread.getUserId());
             if (providerInfo == null) {
+                if (AppSystemEnv.shouldBlockHostGoogleProviderFallback(authority, BActivityThread.getUserId())) {
+                    return null;
+                }
                 return method.invoke(who, args);
             }
             return providerInfo;
@@ -453,6 +671,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String target = (args != null && args.length > 0 && args[0] instanceof String) ? (String) args[0] : "";
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (BlackBoxCore.getBPackageManager().isInstalled(target, BActivityThread.getUserId())
+                    || !AppSystemEnv.isOpenPackage(target))) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "BLOCKED",
+                            "getInstallerPackageName_host_fallback");
+                }
+                // Virtual install-source metadata is not persisted yet.
+                return null;
+            }
             if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
                 NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "ALLOWED", "getInstallerPackageName");
             }
@@ -465,6 +693,16 @@ public class IPackageManagerProxy extends BinderInvocationStub {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
             String target = (args != null && args.length > 0 && args[0] instanceof String) ? (String) args[0] : "";
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()
+                    && (BlackBoxCore.getBPackageManager().isInstalled(target, BActivityThread.getUserId())
+                    || !AppSystemEnv.isOpenPackage(target))) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "BLOCKED",
+                            "getInstallSourceInfo_host_fallback");
+                }
+                // Virtual install-source metadata is not persisted yet.
+                return null;
+            }
             if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
                 NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", target, "ALLOWED", "getInstallSourceInfo");
             }
@@ -498,6 +736,13 @@ public class IPackageManagerProxy extends BinderInvocationStub {
             if (origUid == BlackBoxCore.getHostUid()) {
                 String appPkg = BActivityThread.getAppPackageName();
                 return appPkg != null ? new String[]{appPkg} : null;
+            }
+            if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                if (NativeCore.isSfiAuditEnabled() && isGuestInitiatedCall()) {
+                    NativeCore.recordJavaAuditEvent("PM_QUERY", "JAVA", String.valueOf(origUid), "BLOCKED",
+                            "getPackagesForUid_host_fallback");
+                }
+                return new String[0];
             }
             return method.invoke(who, args);
         }
@@ -549,26 +794,29 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return bridgeOverride;
             }
             if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
-                    && AppSystemEnv.isGooglePackage(packageName)) {
+                    && AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    packageName,
+                    AppSystemEnv.isVirtualGooglePackageInstalled(packageName, BActivityThread.getUserId()))) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting audio permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
+            if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
+                    && top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                return PackageManager.PERMISSION_DENIED;
             }
 
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "SimpleAudioPermissionHook: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (packageName != null && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+            if (packageName != null
+                    && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                            .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                }
+                // Compatibility mode preserves legacy host-backed behavior until strict
+                // mode has a complete guest permission request and consent UI.
+                if (isAudioPermission(permission) || isStorageOrMediaPermission(permission)
+                        || isNotificationOrXiaomiPermission(permission)) {
+                    return PackageManager.PERMISSION_GRANTED;
+                }
                 args[1] = BlackBoxCore.getHostPkg();
             }
             return method.invoke(who, args);
@@ -586,26 +834,28 @@ public class IPackageManagerProxy extends BinderInvocationStub {
                 return bridgeOverride;
             }
             if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
-                    && AppSystemEnv.isGooglePackage(packageName)) {
+                    && AppSystemEnv.shouldGrantFakePackageSignaturePermission(
+                    top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled(),
+                    packageName,
+                    AppSystemEnv.isVirtualGooglePackageInstalled(packageName, BActivityThread.getUserId()))) {
                 return PackageManager.PERMISSION_GRANTED;
             }
-
-            if (isAudioPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting audio permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
+            if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)
+                    && top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                return PackageManager.PERMISSION_DENIED;
             }
 
-            if (isStorageOrMediaPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting storage/media permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (isNotificationOrXiaomiPermission(permission)) {
-                Slog.d(TAG, "CheckSelfPermission: Granting notification/Xiaomi permission: " + permission + " to " + packageName);
-                return PackageManager.PERMISSION_GRANTED;
-            }
-
-            if (packageName != null && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+            if (packageName != null
+                    && BlackBoxCore.getBPackageManager().isInstalled(packageName, BActivityThread.getUserId())) {
+                if (top.niunaijun.blackbox.core.env.VirtualizationPolicy.isStrictIsolationEnabled()) {
+                    return top.niunaijun.blackbox.core.system.pm.BPackageManagerService.get()
+                            .checkVirtualPermission(packageName, permission, BActivityThread.getUserId());
+                }
+                // Preserve compatibility-mode behavior; strict mode is guest-scoped.
+                if (isAudioPermission(permission) || isStorageOrMediaPermission(permission)
+                        || isNotificationOrXiaomiPermission(permission)) {
+                    return PackageManager.PERMISSION_GRANTED;
+                }
                 args[1] = BlackBoxCore.getHostPkg();
             }
             return method.invoke(who, args);

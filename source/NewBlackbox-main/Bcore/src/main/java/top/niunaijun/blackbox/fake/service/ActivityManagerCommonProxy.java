@@ -15,6 +15,7 @@ import java.lang.reflect.Method;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.app.BActivityThread;
+import top.niunaijun.blackbox.fake.frameworks.BActivityManager;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -46,11 +47,49 @@ public class ActivityManagerCommonProxy {
             Slog.d(TAG, "Hook in : " + intent);
             assert intent != null;
 
+            int userId = BActivityThread.getUserId();
+
+            // Runtime permission requests must be brokered before any Google or host-activity
+            // routing; otherwise an earlier routing branch could bypass guest consent.
+            if (top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
+                    && top.niunaijun.blackbox.bridge.GuestBridgePlugins.handlePermissionRequestIntent(
+                            intent, StartActivityCompat.getRequestCode(args))) {
+                return 0;
+            }
+            if ("android.content.pm.action.REQUEST_PERMISSIONS".equals(intent.getAction())) {
+                String[] requestedPermissions = intent.getStringArrayExtra(
+                        "android.content.pm.extra.REQUEST_PERMISSIONS_NAMES");
+                IBinder activityToken = StartActivityCompat.getResultTo(args);
+                String resultWho = StartActivityCompat.getResultWho(args);
+                int requestCode = StartActivityCompat.getRequestCode(args);
+                String requestId = BlackBoxCore.getBActivityManager()
+                        .registerGuestPermissionRequest(activityToken, resultWho,
+                                requestCode, requestedPermissions);
+                if (requestId == null) {
+                    Slog.e(TAG, "Rejecting guest permission request: broker registration failed");
+                    return -1;
+                }
+                Intent consent = new Intent();
+                consent.setClassName(BlackBoxCore.getHostPkg(),
+                        "top.niunaijun.blackboxa.view.permission.GuestPermissionConsentActivity");
+                consent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                consent.putExtra("request_id", requestId);
+                consent.putExtra("guest_package", BActivityThread.getAppPackageName());
+                consent.putExtra("guest_user_id", BActivityThread.getUserId());
+                consent.putExtra("permission_names", requestedPermissions);
+                try {
+                    BlackBoxCore.getContext().startActivity(consent);
+                    return 0;
+                } catch (Throwable launchFailure) {
+                    BlackBoxCore.getBActivityManager().cancelGuestPermissionRequest(requestId);
+                    Slog.e(TAG, "Unable to launch guest permission consent UI", launchFailure);
+                    return -1;
+                }
+            }
             if (top.niunaijun.blackbox.gms.GmsBridge.isEmbeddedGoogleActivityIntent(intent)) {
                 return method.invoke(who, args);
             }
 
-            int userId = BActivityThread.getUserId();
             if (top.niunaijun.blackbox.gms.GmsBridge.isEmbeddedGmsEnabled(userId)
                     && top.niunaijun.blackbox.gms.GmsBridge.isGoogleSignInIntent(intent)) {
                 Intent bridgeIntent = top.niunaijun.blackbox.gms.GmsBridge.createSignInBridgeIntent(
@@ -74,11 +113,7 @@ public class ActivityManagerCommonProxy {
                 requireExternalLaunchAllowed();
                 return method.invoke(who, args);
             }
-            if (top.niunaijun.blackbox.bridge.BridgePolicy.isTestUser(BActivityThread.getUserId())
-                    && top.niunaijun.blackbox.bridge.GuestBridgePlugins.handlePermissionRequestIntent(
-                            intent, StartActivityCompat.getRequestCode(args))) {
-                return 0;
-            }
+
             if (ComponentUtils.isRequestInstall(intent)) {
                 requireExternalLaunchAllowed();
                 File file = FileProviderHandler.convertFile(BActivityThread.getApplication(), intent.getData());
@@ -112,11 +147,24 @@ public class ActivityManagerCommonProxy {
                 intent.setData(Uri.parse("package:" + BlackBoxCore.getHostPkg()));
             }
 
+            final String dataScheme = intent.getData() == null ? null : intent.getData().getScheme();
+            final boolean webNavigation = Intent.ACTION_VIEW.equals(intent.getAction())
+                    && ("http".equalsIgnoreCase(dataScheme) || "https".equalsIgnoreCase(dataScheme));
+            if (webNavigation) {
+                Slog.i(TAG, "Resolving guest web navigation: package=" + intent.getPackage()
+                        + ", component=" + intent.getComponent()
+                        + ", scheme=" + dataScheme
+                        + ", userId=" + userId);
+            }
+
             ResolveInfo resolveInfo = BlackBoxCore.getBPackageManager().resolveActivity(
                     intent,
                     GET_META_DATA,
                     StartActivityCompat.getResolvedType(args),
-                    BActivityThread.getUserId());
+                    userId);
+            if (webNavigation && resolveInfo == null) {
+                Slog.w(TAG, "No guest activity matched web navigation on first resolution");
+            }
             if (resolveInfo == null) {
                 String origPackage = intent.getPackage();
                 if (intent.getPackage() == null && intent.getComponent() == null) {
@@ -130,13 +178,19 @@ public class ActivityManagerCommonProxy {
                         StartActivityCompat.getResolvedType(args),
                         BActivityThread.getUserId());
                 if (resolveInfo == null) {
+                    if (webNavigation) {
+                        Slog.e(TAG, "No guest browser activity resolved; falling back to host activity routing");
+                    }
                     intent.setPackage(origPackage);
                     requireExternalLaunchAllowed();
                     return method.invoke(who, args);
                 }
             }
 
-
+            if (webNavigation) {
+                Slog.i(TAG, "Resolved guest web navigation to "
+                        + resolveInfo.activityInfo.packageName + "/" + resolveInfo.activityInfo.name);
+            }
             intent.setExtrasClassLoader(who.getClass().getClassLoader());
             intent.setComponent(new ComponentName(resolveInfo.activityInfo.packageName, resolveInfo.activityInfo.name));
             return BlackBoxCore.getBActivityManager().startActivityAms(BActivityThread.getUserId(),

@@ -24,6 +24,7 @@ interface IBActivityThread {
 
     void finishActivity(IBinder token);
     void handleNewIntent(IBinder token, in Intent intent);
+    void dispatchPermissionRequestResult(IBinder activityToken, String resultWho, int requestCode, in String[] permissionNames, in int[] grantResults);
 
     void scheduleReceiver(in ReceiverData data);
 }

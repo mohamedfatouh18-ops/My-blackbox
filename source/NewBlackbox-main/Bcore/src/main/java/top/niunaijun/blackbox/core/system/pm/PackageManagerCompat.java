@@ -184,85 +184,61 @@ public class PackageManagerCompat {
                 for (int i = 0; i < N; i++) {
                     final String perm = p.requestedPermissions.get(i);
                     pi.requestedPermissions[i] = perm;
-                    pi.requestedPermissionsFlags[i] = PackageInfo.REQUESTED_PERMISSION_GRANTED;
+                    pi.requestedPermissionsFlags[i] = isVirtualPermissionGranted(
+                            p.packageName, perm, userId)
+                            ? PackageInfo.REQUESTED_PERMISSION_GRANTED : 0;
                 }
             }
         }
         int sigFlags = flags & (PackageManager.GET_SIGNATURES
                 | (BuildCompat.isPie() ? PackageManager.GET_SIGNING_CERTIFICATES : 0));
         if (sigFlags != 0) {
-            PackageInfo base = null;
-            try {
-                base = BlackBoxCore.getContext().getPackageManager().getPackageInfo(p.packageName, sigFlags);
-            } catch (Throwable ignored) {
-            }
-            Signature[] spoofedSignatures = resolveFakeGoogleSignatures(p);
+            // A virtual package's signing identity must come only from the APK
+            // parsed into the virtual package database. Never query the host PM
+            // for the same package name: host and guest installs may differ.
+            Signature[] guestSignatures = p.mSignatures;
             if ((flags & PackageManager.GET_SIGNATURES) != 0) {
-                if (base != null && base.signatures != null && base.signatures.length > 0) {
-                    pi.signatures = base.signatures;
-                } else if (spoofedSignatures != null) {
-                    pi.signatures = spoofedSignatures;
-                } else {
-                    pi.signatures = p.mSignatures;
-                }
+                pi.signatures = guestSignatures;
             }
             if (BuildCompat.isPie() && (flags & PackageManager.GET_SIGNING_CERTIFICATES) != 0) {
-                if (base != null && base.signingInfo != null) {
-                    pi.signingInfo = base.signingInfo;
-                } else {
-                    Signature[] sigs = spoofedSignatures != null
-                            ? spoofedSignatures
-                            : (p.mSigningDetails != null ? p.mSigningDetails.signatures : p.mSignatures);
-                    PackageParser.SigningDetails signingDetails = null;
+                PackageParser.SigningDetails signingDetails = null;
+                if (guestSignatures != null) {
                     try {
                         signingDetails = Reflector.on(PackageParser.SigningDetails.class)
-                                .constructor()
-                                .newInstance();
+                                .constructor(Signature[].class, int.class)
+                                .newInstance(guestSignatures, 1);
                     } catch (Throwable ignored) {
                     }
-                    if (signingDetails == null && sigs != null) {
-                        try {
-                            signingDetails = Reflector.on(PackageParser.SigningDetails.class)
-                                    .constructor(Signature[].class, int.class)
-                                    .newInstance(sigs, 1);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    if (signingDetails == null && PackageParser.SigningDetails.UNKNOWN != null) {
-                        try {
-                            signingDetails = Reflector.on(PackageParser.SigningDetails.class)
-                                    .constructor(PackageParser.SigningDetails.class)
-                                    .newInstance(PackageParser.SigningDetails.UNKNOWN);
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                    if (signingDetails != null) {
-                        if (sigs != null) {
-                            BRPackageParserSigningDetails.get(signingDetails)._set_signatures(sigs);
-                        }
-                        pi.signingInfo = BRSigningInfo.get()._new(signingDetails);
-                    }
+                }
+                if (signingDetails != null) {
+                    pi.signingInfo = BRSigningInfo.get()._new(signingDetails);
                 }
             }
         }
         return pi;
     }
 
-    private static Signature[] resolveFakeGoogleSignatures(BPackage p) {
-        if (p == null || !top.niunaijun.blackbox.core.env.AppSystemEnv.isGooglePackage(p.packageName)) {
-            return null;
-        }
-        if (p.mAppMetaData == null) {
-            return null;
-        }
-        String fakeSig = p.mAppMetaData.getString("fake-signature");
-        if (fakeSig == null || fakeSig.isEmpty()) {
-            return null;
-        }
+    /**
+     * Reports the virtual user's effective install/runtime grant state without
+     * granting or consulting permissions on the host package. Unknown, signature,
+     * privileged and special permissions fail closed.
+     */
+    private static boolean isVirtualPermissionGranted(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null) return false;
         try {
-            return new Signature[]{new Signature(fakeSig)};
-        } catch (Throwable ignored) {
-            return null;
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            int protection = permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+            if (protection == PermissionInfo.PROTECTION_NORMAL) return true;
+            if (protection != PermissionInfo.PROTECTION_DANGEROUS) return false;
+            Set<String> declared = new HashSet<>();
+            declared.add(permissionName);
+            return BVirtualPermissionStore.forUser(userId)
+                    .isGranted(packageName, permissionName, declared);
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return false;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return false;
         }
     }
 

@@ -260,15 +260,9 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             service = instantiateService(classLoader, serviceInfo.name);
         } catch (ClassNotFoundException e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services class not found, skipping: " + serviceInfo.name);
-                return null;
-            }
-            e.printStackTrace();
             Slog.e(TAG, "Unable to instantiate service " + serviceInfo.name
-                    + ": " + e.toString());
+                    + " for package " + serviceInfo.packageName
+                    + " in guest classloader " + classLoader, e);
             return null;
         } catch (Exception e) {
             e.printStackTrace();
@@ -295,13 +289,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             service.onCreate();
             return service;
         } catch (Exception e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services service creation failed, skipping: " + serviceInfo.name);
-                return null;
-            }
-            Slog.w(TAG, "Service creation failed, but continuing: " + serviceInfo.name + " - " + e.getMessage());
+            Slog.e(TAG, "Service creation failed for " + serviceInfo.name
+                    + " (package " + serviceInfo.packageName + ")", e);
             return null;
         }
     }
@@ -315,15 +304,9 @@ public class BActivityThread extends IBActivityThread.Stub {
         try {
             service = (JobService) instantiateService(classLoader, serviceInfo.name);
         } catch (ClassNotFoundException e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services JobService class not found, skipping: " + serviceInfo.name);
-                return null;
-            }
-            e.printStackTrace();
-            Slog.e(TAG, "Unable to create JobService " + serviceInfo.name
-                    + ": " + e.toString());
+            Slog.e(TAG, "Unable to instantiate JobService " + serviceInfo.name
+                    + " for package " + serviceInfo.packageName
+                    + " in guest classloader " + classLoader, e);
             return null;
         } catch (Exception e) {
             e.printStackTrace();
@@ -351,13 +334,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             service.onBind(null);
             return service;
         } catch (Exception e) {
-            
-            if (serviceInfo.name.contains("google.android.gms") || 
-                serviceInfo.name.contains("google.android.location")) {
-                Slog.w(TAG, "Google Play Services JobService creation failed, skipping: " + serviceInfo.name);
-                return null;
-            }
-            Slog.w(TAG, "JobService creation failed, but continuing: " + serviceInfo.name + " - " + e.getMessage());
+            Slog.e(TAG, "JobService creation failed for " + serviceInfo.name
+                    + " (package " + serviceInfo.packageName + ")", e);
             return null;
         }
     }
@@ -452,10 +430,17 @@ public class BActivityThread extends IBActivityThread.Stub {
                 StrictModeCompat.disableDeathOnFileUriExposure();
             }
         }
+        // Configure WebView storage before the guest Application or any Provider is created.
+        // Android requires this to happen before the first WebView initialization in the process.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
-                WebView.setDataDirectorySuffix(getUserId() + ":" + packageName + ":" + processName);
-            } catch (Throwable ignored) {
+                String webViewSuffix = ("bb_u" + getUserId() + "_" + packageName + "_" + processName)
+                        .replaceAll("[^A-Za-z0-9_-]", "_");
+                WebView.setDataDirectorySuffix(webViewSuffix);
+                Slog.i(TAG, "WebView data directory isolated for guest process: " + webViewSuffix);
+            } catch (Throwable error) {
+                Slog.e(TAG, "Unable to configure isolated WebView data directory for "
+                        + packageName + "/" + processName, error);
             }
         }
 
@@ -1360,6 +1345,51 @@ public class BActivityThread extends IBActivityThread.Stub {
                         true);
             } else if (BRActivityThreadQ.get(mainThread)._check_handleNewIntent(null, null) != null) {
                 BRActivityThreadQ.get(mainThread).handleNewIntent(token, Collections.singletonList(newIntent));
+            }
+        });
+    }
+
+    @Override
+    public void dispatchPermissionRequestResult(final IBinder activityToken,
+                                                final String resultWho,
+                                                final int requestCode,
+                                                final String[] permissionNames,
+                                                final int[] grantResults) {
+        if (activityToken == null || permissionNames == null || grantResults == null
+                || permissionNames.length == 0 || permissionNames.length != grantResults.length
+                || permissionNames.length > 32) {
+            return;
+        }
+        final String[] names = permissionNames.clone();
+        final int[] results = grantResults.clone();
+        for (int result : results) {
+            if (result != PackageManager.PERMISSION_GRANTED
+                    && result != PackageManager.PERMISSION_DENIED) return;
+        }
+        mH.post(() -> {
+            try {
+                Map<IBinder, Object> activities =
+                        BRActivityThread.get(BlackBoxCore.mainThread()).mActivities();
+                Object clientRecord = activities != null ? activities.get(activityToken) : null;
+                if (clientRecord == null) {
+                    Slog.w(TAG, "Permission result dropped: guest activity token is no longer live");
+                    return;
+                }
+                Activity activity = getActivityByToken(activityToken);
+                if (activity == null) {
+                    Slog.w(TAG, "Permission result dropped: guest Activity instance not found");
+                    return;
+                }
+                Intent resultData = new Intent();
+                resultData.putExtra("android.content.pm.extra.REQUEST_PERMISSIONS_NAMES", names);
+                resultData.putExtra("android.content.pm.extra.REQUEST_PERMISSIONS_RESULTS", results);
+                Method dispatch = Activity.class.getDeclaredMethod("dispatchActivityResult",
+                        String.class, int.class, int.class, Intent.class, String.class);
+                dispatch.setAccessible(true);
+                dispatch.invoke(activity, resultWho, requestCode, Activity.RESULT_OK,
+                        resultData, "GuestPermissionBroker");
+            } catch (Throwable error) {
+                Slog.e(TAG, "Unable to dispatch guest runtime permission result", error);
             }
         });
     }

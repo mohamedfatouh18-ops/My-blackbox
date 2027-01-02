@@ -26,31 +26,42 @@ public class InnerReceiverDelegate extends IIntentReceiver.Stub {
         this.mIntentReceiver = new WeakReference<>(iIntentReceiver);
     }
 
-    public static InnerReceiverDelegate getDelegate(IBinder iBinder) {
+    public static synchronized InnerReceiverDelegate getDelegate(IBinder iBinder) {
         return sInnerReceiverDelegate.get(iBinder);
     }
 
-    public static IIntentReceiver createProxy(IIntentReceiver base) {
-        if (base instanceof InnerReceiverDelegate) {
+    public static synchronized IIntentReceiver createProxy(IIntentReceiver base) {
+        if (base == null || base instanceof InnerReceiverDelegate) {
             return base;
         }
         final IBinder iBinder = base.asBinder();
-        InnerReceiverDelegate delegate = sInnerReceiverDelegate.get(iBinder);
-        if (delegate == null) {
-            try {
-                iBinder.linkToDeath(new DeathRecipient() {
-                    @Override
-                    public void binderDied() {
-                        sInnerReceiverDelegate.remove(iBinder);
-                        iBinder.unlinkToDeath(this, 0);
-                    }
-                }, 0);
-            } catch (RemoteException e) {
-                e.printStackTrace();
-            }
-            delegate = new InnerReceiverDelegate(base);
-            sInnerReceiverDelegate.put(iBinder, delegate);
+        if (iBinder == null || !iBinder.isBinderAlive()) {
+            return base;
         }
+        InnerReceiverDelegate delegate = sInnerReceiverDelegate.get(iBinder);
+        if (delegate != null) {
+            return delegate;
+        }
+
+        final DeathRecipient deathRecipient = new DeathRecipient() {
+            @Override
+            public void binderDied() {
+                synchronized (InnerReceiverDelegate.class) {
+                    sInnerReceiverDelegate.remove(iBinder);
+                }
+                iBinder.unlinkToDeath(this, 0);
+            }
+        };
+        try {
+            iBinder.linkToDeath(deathRecipient, 0);
+        } catch (RemoteException e) {
+            // The binder died before the death recipient could be registered.
+            // Do not retain a delegate for an already-dead receiver.
+            return base;
+        }
+
+        delegate = new InnerReceiverDelegate(base);
+        sInnerReceiverDelegate.put(iBinder, delegate);
         return delegate;
     }
 

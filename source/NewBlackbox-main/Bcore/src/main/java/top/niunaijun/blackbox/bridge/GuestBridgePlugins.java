@@ -252,6 +252,10 @@ public final class GuestBridgePlugins {
     }
 
     public static Integer checkPermissionOverride(String permission) {
+        // Signature spoofing compatibility is a virtualization-core policy, not a
+        // test-bridge permission. Never let a guest test policy grant or deny this
+        // permission before IPackageManagerProxy applies its package-scoped gate.
+        if ("android.permission.FAKE_PACKAGE_SIGNATURE".equals(permission)) return null;
         if (!hasPermissionPolicy()) return null;
         return evaluatePermission(permissionMode, grantPermissions, denyPermissions, permission);
     }

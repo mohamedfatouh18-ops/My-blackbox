@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
 import android.content.pm.PackageParser;
 import android.content.pm.ProviderInfo;
 import android.content.pm.ResolveInfo;
@@ -27,6 +28,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -63,6 +66,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     final Map<String, BPackageSettings> mPackages = mSettings.mPackages;
     final Object mInstallLock = new Object();
+    // Host package-change broadcasts may arrive while the virtual package
+    // manager is being constructed. Serialize them with install/uninstall and
+    // keep them from scanning until the initial systemReady scan has finished.
+    private volatile boolean mSystemReady = false;
 
     public static BPackageManagerService get() {
         return sService;
@@ -84,7 +91,14 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             String action = intent.getAction();
             if (!TextUtils.isEmpty(action)) {
                 if ("android.intent.action.PACKAGE_ADDED".equals(action) || "android.intent.action.PACKAGE_REMOVED".equals(action)) {
-                    mSettings.scanPackage();
+                    synchronized (mInstallLock) {
+                        // The initial scan in systemReady() will observe changes
+                        // received before readiness. Later scans must not overlap
+                        // install, update, or uninstall filesystem transactions.
+                        if (mSystemReady) {
+                            rescanPackagesAndComponents();
+                        }
+                    }
                 }
             }
         }
@@ -518,30 +532,57 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void uninstallPackageAsUser(String packageName, int userId) throws RemoteException {
+        uninstallPackageAsUserInternal(packageName, userId);
+    }
+
+    private boolean uninstallPackageAsUserInternal(String packageName, int userId) {
         synchronized (mInstallLock) {
             synchronized (mPackages) {
                 BPackageSettings ps = mPackages.get(packageName);
-                if (ps == null)
-                    return;
-
-                if (!isInstalled(packageName, userId)) {
-                    return;
+                // Permission cleanup must also run when the package record or installed
+                // user state is already gone; otherwise a failed earlier uninstall can
+                // leave stale grants that become active after a later reinstall.
+                if (ps == null || !isInstalled(packageName, userId)) {
+                    return BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
                 }
-                boolean removeApp = ps.getUserState().size() <= 1;
+                // Shared APK files may be removed only when no other virtual user
+                // still has this package installed. userState can retain records for
+                // users whose installed flag is already false.
+                boolean removeApp = !ps.hasOtherInstalledUsers(userId);
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
-                int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, removeApp, userId);
-                if (i < 0) {
-                    
+                int result = BPackageInstallerService.get()
+                        .uninstallPackageAsUser(ps, removeApp, userId);
+                if (result < 0) {
+                    Slog.e(TAG, "uninstallPackageAsUser failed for " + packageName
+                            + " userId=" + userId + " result=" + result);
+                    return false;
                 }
 
+                if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+                    Slog.e(TAG, "Unable to persist permission cleanup for " + packageName
+                            + " userId=" + userId);
+                    return false;
+                }
                 if (removeApp) {
                     mSettings.removePackage(packageName);
                     mComponentResolver.removeAllComponents(ps.pkg);
                 } else {
+                    // Keep the previous in-memory state if the AtomicFile commit fails.
+                    // The data directory is already removed, but a retained package
+                    // record lets cleanup be retried without losing package metadata.
+                    BPackageUserState previousState = ps.userState.get(userId);
                     ps.removeUser(userId);
-                    ps.save();
+                    if (!ps.save()) {
+                        if (previousState != null) {
+                            ps.userState.put(userId, previousState);
+                        }
+                        Slog.e(TAG, "Unable to persist package state removal for "
+                                + packageName + " userId=" + userId);
+                        return false;
+                    }
                 }
                 onPackageUninstalled(packageName, removeApp, userId);
+                return true;
             }
         }
     }
@@ -554,13 +595,58 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                    for (Integer userId : ps.getUserIds()) {
-                        int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                        if (i < 0) {
-                            continue;
-                        }
-                        onPackageUninstalled(packageName, true, userId);
+                List<Integer> userIds = new ArrayList<>(ps.getUserIds());
+                if (userIds.isEmpty() && ps.hasOtherInstalledUsers(-1)) {
+                    // Do not delete shared files while an installed user is still
+                    // recorded. An empty user-state map is otherwise a valid retry
+                    // point after a previous attempt persisted all user removals.
+                    Slog.e(TAG, "Refusing bulk uninstall while installed users remain: "
+                            + packageName);
+                    return;
+                }
+
+                // Persist each user-state removal before proceeding. If a later
+                // user or shared-file cleanup fails, a retry can resume from the
+                // remaining records instead of treating already-cleaned users as
+                // still installed.
+                int lastUserId = userIds.isEmpty() ? -1 : userIds.get(userIds.size() - 1);
+                for (Integer userId : userIds) {
+                    int result = BPackageInstallerService.get()
+                            .uninstallPackageAsUser(ps, false, userId);
+                    if (result < 0) {
+                        Slog.e(TAG, "uninstallPackage failed for " + packageName
+                                + " userId=" + userId + " result=" + result);
+                        return;
                     }
+                    if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+                        Slog.e(TAG, "Unable to persist permission cleanup for " + packageName
+                                + " userId=" + userId);
+                        return;
+                    }
+
+                    BPackageUserState previousState = ps.userState.get(userId);
+                    BPackageUserState previousStateCopy = previousState == null
+                            ? null : new BPackageUserState(previousState);
+                    ps.removeUser(userId);
+                    if (!ps.save()) {
+                        if (previousStateCopy != null) {
+                            ps.userState.put(userId, previousStateCopy);
+                        }
+                        Slog.e(TAG, "Unable to persist bulk package state removal for "
+                                + packageName + " userId=" + userId);
+                        return;
+                    }
+                    onPackageUninstalled(packageName, false, userId);
+                }
+
+                int removeResult = BPackageInstallerService.get()
+                        .removeSharedApp(ps, lastUserId);
+                if (removeResult < 0) {
+                    Slog.e(TAG, "Unable to remove shared app files for " + packageName
+                            + " result=" + removeResult);
+                    return;
+                }
+                onPackageUninstalled(packageName, true, lastUserId);
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }
@@ -577,6 +663,16 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         if (ps == null)
             return;
         int i = BPackageInstallerService.get().clearPackage(ps, userId);
+        if (i < 0) {
+            Slog.e(TAG, "clearPackage failed for " + packageName
+                    + " userId=" + userId + " result=" + i);
+            return;
+        }
+        // Clearing guest data also resets its virtual runtime permission consent.
+        if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
+            Slog.e(TAG, "Unable to persist permission reset after clearing "
+                    + packageName + " for userId=" + userId);
+        }
     }
 
     @Override
@@ -586,15 +682,145 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
 
     @Override
     public void deleteUser(int userId) throws RemoteException {
+        deleteUserSafely(userId);
+    }
+
+    /**
+     * Removes every guest installation for a virtual user. The caller must not
+     * remove the user record or data directories unless this method succeeds.
+     */
+    public boolean deleteUserSafely(int userId) {
         synchronized (mInstallLock) {
             List<String> packages;
             synchronized (mPackages) {
                 packages = new ArrayList<>(mPackages.keySet());
             }
             for (String packageName : packages) {
-                uninstallPackageAsUser(packageName, userId);
+                if (!uninstallPackageAsUserInternal(packageName, userId)) {
+                    Slog.e(TAG, "Aborting virtual user deletion because package cleanup failed: "
+                            + packageName + " userId=" + userId);
+                    return false;
+                }
+            }
+            // BUserManagerService owns the final whole-user permission-store wipe.
+            // Keeping that operation in one place avoids duplicate deletion and
+            // makes the user-removal sequence explicit and retryable.
+            return true;
+        }
+    }
+
+    /**
+     * Checks a guest permission using guest manifest declarations and virtual
+     * grants only. Android normal permissions are install-time grants and do
+     * not require a consent record. Dangerous permissions require an explicit
+     * virtual grant. Signature, privileged, special and unknown permissions
+     * remain denied until their own virtual policy is implemented.
+     */
+    public int checkVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        if (!declared.contains(permissionName)) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+
+        int protectionLevel = getKnownPermissionProtectionLevel(permissionName);
+        if (protectionLevel == PermissionInfo.PROTECTION_NORMAL) {
+            return PackageManager.PERMISSION_GRANTED;
+        }
+        if (protectionLevel != PermissionInfo.PROTECTION_DANGEROUS) {
+            return PackageManager.PERMISSION_DENIED;
+        }
+        return BVirtualPermissionStore.forUser(userId).isGranted(packageName, permissionName, declared)
+                ? PackageManager.PERMISSION_GRANTED : PackageManager.PERMISSION_DENIED;
+    }
+
+    /**
+     * Returns the base protection level from Android's permission registry.
+     * Missing metadata is deliberately treated as unknown, never as normal.
+     */
+    private int getKnownPermissionProtectionLevel(String permissionName) {
+        try {
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            return permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE;
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return -1;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return -1;
+        }
+    }
+
+    /**
+     * Validates a complete runtime-permission request before it enters the guest consent broker.
+     * Every requested permission must be declared by the guest package and classified as
+     * dangerous by the host permission registry. Unknown and special permissions fail closed.
+     */
+    public boolean areDeclaredGrantableRuntimePermissions(String packageName,
+                                                          String[] permissionNames,
+                                                          int userId) {
+        if (packageName == null || permissionNames == null || permissionNames.length == 0
+                || permissionNames.length > 32 || !isInstalled(packageName, userId)) {
+            return false;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) return false;
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        Set<String> seen = new HashSet<>();
+        for (String permissionName : permissionNames) {
+            if (permissionName == null || !seen.add(permissionName)
+                    || !declared.contains(permissionName)
+                    || !isGrantableRuntimePermission(permissionName)) {
+                return false;
             }
         }
+        return true;
+    }
+
+    /**
+     * Records an explicit guest consent only for Android dangerous runtime permissions.
+     * Unknown, normal, signature, privileged and other special permissions are rejected
+     * until a separate policy/consent path exists. Classification is fail-closed.
+     */
+    public boolean grantVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null || !isInstalled(packageName, userId)) {
+            return false;
+        }
+        PackageInfo info = getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+        if (info == null || info.requestedPermissions == null) return false;
+        Set<String> declared = new HashSet<>(Arrays.asList(info.requestedPermissions));
+        if (!declared.contains(permissionName) || !isGrantableRuntimePermission(permissionName)) {
+            return false;
+        }
+        return BVirtualPermissionStore.forUser(userId).grant(packageName, permissionName, declared);
+    }
+
+    /**
+     * Only permissions known to the Android host as dangerous runtime permissions
+     * can enter this explicit-grant path. This is classification, not host consent:
+     * no host permission is requested or granted here.
+     */
+    private boolean isGrantableRuntimePermission(String permissionName) {
+        try {
+            PermissionInfo permissionInfo = BlackBoxCore.getPackageManager()
+                    .getPermissionInfo(permissionName, 0);
+            return (permissionInfo.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE)
+                    == PermissionInfo.PROTECTION_DANGEROUS;
+        } catch (PackageManager.NameNotFoundException unknownPermission) {
+            return false;
+        } catch (Throwable unavailablePermissionMetadata) {
+            return false;
+        }
+    }
+
+    public boolean revokeVirtualPermission(String packageName, String permissionName, int userId) {
+        if (packageName == null || permissionName == null) return false;
+        return BVirtualPermissionStore.forUser(userId).revoke(packageName, permissionName);
     }
 
     @Override
@@ -782,8 +1008,22 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("install apk error.");
             }
             synchronized (mPackages) {
+                BPackageUserState previousUserState = bPackageSettings.userState.get(userId);
+                BPackageUserState previousStateCopy = previousUserState == null
+                        ? null : new BPackageUserState(previousUserState);
                 bPackageSettings.setInstalled(true, userId);
-                bPackageSettings.save();
+                if (!bPackageSettings.save()) {
+                    // AtomicFile keeps the last committed settings file. Restore the
+                    // in-memory user state too, and do not publish resolver/monitor
+                    // changes for an installation whose metadata was not committed.
+                    if (previousStateCopy == null) {
+                        bPackageSettings.userState.remove(userId);
+                    } else {
+                        bPackageSettings.userState.put(userId, previousStateCopy);
+                    }
+                    return result.installError(packageName,
+                            "Unable to persist installed package settings.");
+                }
             }
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);
@@ -875,12 +1115,31 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         return new ArrayList<>(mPackages.values());
     }
 
+    private void rescanPackagesAndComponents() {
+        synchronized (mPackages) {
+            // Remove old resolver entries before scanning: a package that was
+            // removed from settings must not leave stale components registered.
+            for (BPackageSettings value : mPackages.values()) {
+                mComponentResolver.removeAllComponents(value.pkg);
+            }
+            mSettings.scanPackage();
+            for (BPackageSettings value : mPackages.values()) {
+                mComponentResolver.addAllComponents(value.pkg);
+            }
+        }
+    }
+
     @Override
     public void systemReady() {
-        mSettings.scanPackage();
-        for (BPackageSettings value : mPackages.values()) {
-            mComponentResolver.removeAllComponents(value.pkg);
-            mComponentResolver.addAllComponents(value.pkg);
+        synchronized (mInstallLock) {
+            if (mSystemReady) {
+                return;
+            }
+            rescanPackagesAndComponents();
+            // Publish readiness only after package settings and components are
+            // reconstructed. A receiver waiting on mInstallLock will then run
+            // a serialized follow-up scan if its broadcast arrived meanwhile.
+            mSystemReady = true;
         }
     }
 }

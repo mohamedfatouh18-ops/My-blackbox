@@ -28,6 +28,7 @@ import top.niunaijun.blackboxa.view.fake.FakeManagerActivity
 import top.niunaijun.blackboxa.view.list.ListActivity
 import top.niunaijun.blackboxa.view.scripts.ScriptManagerActivity
 import top.niunaijun.blackboxa.view.setting.SettingActivity
+import top.niunaijun.blackboxa.view.setting.GoogleServicesSetupActivity
 
 class MainActivity : LoadingActivity() {
 
@@ -385,6 +386,9 @@ class MainActivity : LoadingActivity() {
                 }
                 R.id.main_scripts -> {
                     ScriptManagerActivity.start(this)
+                }
+                R.id.main_google_services -> {
+                    startActivity(Intent(this, GoogleServicesSetupActivity::class.java))
                 }
                 R.id.main_setting -> {
                     SettingActivity.start(this)

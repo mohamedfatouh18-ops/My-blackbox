@@ -476,3 +476,59 @@ has occurred on a device.
 The recovery journal must be processed before the package manager transitions
 to ready. This remains an implementation requirement; no lifecycle gate,
 journal, or concurrency fix is included in this documentation-only commit.
+
+
+
+## Confirmed service startup order and scan/install lock interaction (2027-01-02)
+
+The service construction and readiness sequence was traced through
+`BlackBoxSystem`, `BPackageManagerService`, and
+`BActivityManagerService`:
+
+- `BlackBoxSystem.startup()` calls `BEnvironment.load()` before creating
+  the service list.
+- It adds `BPackageManagerService.get()` before
+  `BActivityManagerService.get()`. The package-manager singleton constructor
+  registers the host package-change receiver immediately.
+- The service readiness loop follows that list order. Therefore
+  `BPackageManagerService.systemReady()` performs the initial package scan
+  and component-resolver rebuild before `BActivityManagerService.systemReady()`
+  calls `BroadcastManager.startup()` to register guest manifest receivers.
+- This ordering is a useful existing safeguard: guest manifest receivers are
+  not initially registered by `BroadcastManager.startup()` before the first
+  package-manager scan completes.
+- It does not close the earlier receiver window. The host package-change
+  receiver is already registered during service construction, before the
+  readiness loop reaches package-manager `systemReady()`. A host package
+  broadcast in that interval can still call `scanPackage()`.
+- Install and uninstall entry points use `mInstallLock`; the host
+  package-change receiver does not. Although `scanPackage()` synchronizes
+  on `mPackages`, install/uninstall filesystem executor work can occur while
+  holding `mInstallLock` but before/after their narrower `mPackages`
+  synchronized sections. The receiver's scan can therefore inspect package
+  directories during an install/uninstall filesystem transaction.
+- `BPackageInstallerService.systemReady()` is empty. It does not provide
+  recovery or a readiness barrier of its own.
+
+### Refined implementation order
+
+1. Preserve the current ordering in which the initial package scan completes
+   before `BroadcastManager.startup()`; do not move manifest receiver
+   registration earlier.
+2. Add a package-manager lifecycle/readiness barrier before exposing the
+   host package-change receiver to scan work. Queue/coalesce notifications
+   until initial scan and any durable transaction recovery have completed.
+3. Define and enforce one lock order for package scan, install, update, and
+   uninstall. In particular, a scan must not inspect app directories while an
+   installer transaction is mutating them.
+4. Add tests that assert the actual startup sequence and exercise host package
+   notifications between receiver registration and `systemReady()`, as well
+   as notifications during install/uninstall.
+5. Only after this barrier is in place should transaction-journal recovery be
+   integrated ahead of component and manifest receiver publication.
+
+This narrows the earlier finding: the initial manifest receiver registration
+does follow the first package scan, but the host package-change receiver is
+registered earlier and remains an unguarded scan entry point. These are source
+ordering facts, not evidence of a reproduced runtime race. No executable code
+was changed or device test performed in this review.

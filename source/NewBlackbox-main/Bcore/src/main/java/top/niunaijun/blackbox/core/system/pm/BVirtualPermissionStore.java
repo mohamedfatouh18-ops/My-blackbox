@@ -140,13 +140,23 @@ public final class BVirtualPermissionStore {
         ensureLoaded();
         if (!valid) return false;
         String prefix = packageName + SEPARATOR;
+        Set<String> before = new HashSet<>(grants);
         Set<String> retained = new HashSet<>();
         for (String entry : grants) {
             if (!entry.startsWith(prefix)) retained.add(entry);
         }
         grants.clear();
         grants.addAll(retained);
-        return persist();
+        if (persist()) {
+            return true;
+        }
+        // Match applyDecisions(): never leave an uncommitted in-memory mutation
+        // visible after persistence fails. Mark the store invalid so permission
+        // checks fail closed until a fresh process reloads the durable snapshot.
+        grants.clear();
+        grants.addAll(before);
+        valid = false;
+        return false;
     }
 
     /**

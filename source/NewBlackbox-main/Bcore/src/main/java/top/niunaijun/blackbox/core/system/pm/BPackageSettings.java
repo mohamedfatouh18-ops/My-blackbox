@@ -43,6 +43,22 @@ public class BPackageSettings implements Parcelable {
         return readUserState(userId).installed;
     }
 
+    /**
+     * Whether any virtual user other than the one being removed still has
+     * this package installed. Stale user-state records do not count.
+     */
+    public boolean hasOtherInstalledUsers(int removingUserId) {
+        for (Map.Entry<Integer, BPackageUserState> entry : userState.entrySet()) {
+            Integer userId = entry.getKey();
+            BPackageUserState state = entry.getValue();
+            if (userId != null && userId != removingUserId
+                    && state != null && state.installed) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean getStopped(int userId) {
         return readUserState(userId).stopped;
     }

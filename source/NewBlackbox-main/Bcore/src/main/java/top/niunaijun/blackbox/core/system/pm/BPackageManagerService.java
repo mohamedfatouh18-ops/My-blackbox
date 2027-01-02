@@ -545,7 +545,10 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null || !isInstalled(packageName, userId)) {
                     return BVirtualPermissionStore.forUser(userId).clearPackage(packageName);
                 }
-                boolean removeApp = ps.getUserState().size() <= 1;
+                // Shared APK files may be removed only when no other virtual user
+                // still has this package installed. userState can retain records for
+                // users whose installed flag is already false.
+                boolean removeApp = !hasOtherInstalledUsers(ps, userId);
                 BProcessManagerService.get().killPackageAsUser(packageName, userId);
                 int result = BPackageInstallerService.get()
                         .uninstallPackageAsUser(ps, removeApp, userId);
@@ -582,6 +585,21 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return true;
             }
         }
+    }
+
+    /**
+     * Returns whether another virtual user still has this package installed.
+     * Stale or explicitly uninstalled user-state records must not keep the
+     * shared APK directory alive, and must not cause it to be deleted early.
+     */
+    private boolean hasOtherInstalledUsers(BPackageSettings ps, int removingUserId) {
+        for (Integer installedUserId : ps.getUserIds()) {
+            if (installedUserId != null && installedUserId != removingUserId
+                    && ps.getInstalled(installedUserId)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

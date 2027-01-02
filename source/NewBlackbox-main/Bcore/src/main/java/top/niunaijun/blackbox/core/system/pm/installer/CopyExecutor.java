@@ -10,6 +10,7 @@ import top.niunaijun.blackbox.core.system.pm.BPackageSettings;
 import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.NativeUtils;
+import top.niunaijun.blackbox.utils.Slog;
 
 /**
  * Copies package code through sibling staging paths. Existing APKs and native
@@ -177,14 +178,21 @@ public class CopyExecutor implements Executor {
             if (libCommitted) FileUtils.deleteDir(targetLib);
             if (baseCommitted) FileUtils.deleteDir(targetBase);
 
+            boolean rollbackComplete = true;
             for (int i = splitBackedUp.size() - 1; i >= 0; i--) {
                 int index = splitBackedUp.get(i);
-                if (backupSplits.get(index).exists()) {
-                    backupSplits.get(index).renameTo(targetSplits.get(index));
-                }
+                rollbackComplete &= restoreBackup(targetSplits.get(index),
+                        backupSplits.get(index), "split");
             }
-            if (libBackedUp && backupLib.exists()) backupLib.renameTo(targetLib);
-            if (baseBackedUp && backupBase.exists()) backupBase.renameTo(targetBase);
+            if (libBackedUp) {
+                rollbackComplete &= restoreBackup(targetLib, backupLib, "native libraries");
+            }
+            if (baseBackedUp) {
+                rollbackComplete &= restoreBackup(targetBase, backupBase, "base APK");
+            }
+            if (!rollbackComplete) {
+                Slog.e("CopyExecutor", "Install rollback was incomplete; backup files were retained where possible.");
+            }
             return -1;
         } finally {
             if (stagedBase.exists()) FileUtils.deleteDir(stagedBase);
@@ -227,11 +235,37 @@ public class CopyExecutor implements Executor {
         } catch (Exception e) {
             e.printStackTrace();
             if (committed) FileUtils.deleteDir(target);
-            if (backedUp && backup.exists()) backup.renameTo(target);
+            if (backedUp && !restoreBackup(target, backup, "native libraries")) {
+                Slog.e("CopyExecutor", "Native-library rollback was incomplete; backup was retained where possible.");
+            }
             return -1;
         } finally {
             if (staged.exists()) FileUtils.deleteDir(staged);
         }
+    }
+
+    /**
+     * Restores a sibling backup only after confirming that the failed published
+     * destination has been removed. Never silently discard a backup when a
+     * rollback rename fails.
+     */
+    private static boolean restoreBackup(File target, File backup, String label) {
+        if (backup == null || !backup.exists()) {
+            Slog.e("CopyExecutor", "Missing " + label + " backup during rollback: " + backup);
+            return false;
+        }
+        if (target.exists()) {
+            FileUtils.deleteDir(target);
+            if (target.exists()) {
+                Slog.e("CopyExecutor", "Cannot clear failed " + label + " destination: " + target);
+                return false;
+            }
+        }
+        if (!backup.renameTo(target) || !target.exists() || backup.exists()) {
+            Slog.e("CopyExecutor", "Cannot restore " + label + " backup: " + backup);
+            return false;
+        }
+        return true;
     }
 
     private static void copyAndVerify(File source, File target) throws IOException {

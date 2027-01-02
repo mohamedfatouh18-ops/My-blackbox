@@ -601,14 +601,12 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                     return;
                 }
 
-                // The APK directory is shared by every virtual user. Keep it until
-                // all per-user data and permission cleanup has succeeded, then remove
-                // it exactly once in the final iteration.
-                for (int index = 0; index < userIds.size(); index++) {
-                    Integer userId = userIds.get(index);
-                    boolean removeApp = index == userIds.size() - 1;
+                // First remove every user's private data while preserving the
+                // shared APK directory. Only after all per-user cleanup and
+                // permission persistence succeeds may the shared files go away.
+                for (Integer userId : userIds) {
                     int result = BPackageInstallerService.get()
-                            .uninstallPackageAsUser(ps, removeApp, userId);
+                            .uninstallPackageAsUser(ps, false, userId);
                     if (result < 0) {
                         Slog.e(TAG, "uninstallPackage failed for " + packageName
                                 + " userId=" + userId + " result=" + result);
@@ -619,9 +617,17 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                                 + " userId=" + userId);
                         return;
                     }
-                    onPackageUninstalled(packageName, removeApp, userId);
+                    onPackageUninstalled(packageName, false, userId);
                 }
 
+                int removeResult = BPackageInstallerService.get()
+                        .removeSharedApp(ps, userIds.get(userIds.size() - 1));
+                if (removeResult < 0) {
+                    Slog.e(TAG, "Unable to remove shared app files for " + packageName
+                            + " result=" + removeResult);
+                    return;
+                }
+                onPackageUninstalled(packageName, true, userIds.get(userIds.size() - 1));
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }

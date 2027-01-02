@@ -438,3 +438,41 @@ flow. The following source-level findings are confirmed:
 These findings are based on source inspection. They do not establish that a
 particular failure has occurred on the user's device, and no transaction
 journal or runtime recovery implementation is claimed by this review.
+
+
+## Startup ordering follow-up: package-change receiver can scan before readiness
+
+A further ordering issue was confirmed in `BPackageManagerService`:
+
+- Its constructor registers `mPackageChangedHandler` immediately for host
+  `PACKAGE_ADDED` and `PACKAGE_REMOVED` broadcasts.
+- That receiver calls `mSettings.scanPackage()` directly.
+- The explicit `systemReady()` path also calls `scanPackage()`, then rebuilds
+  component resolver entries.
+- The receiver-triggered scan is not guarded by `mInstallLock` and does not
+  check a package-manager readiness/recovery state.
+
+Consequently, a host package-change broadcast can trigger package scanning
+before the explicit system-ready phase, or overlap another scan/install path.
+The source inspection establishes the absence of a readiness gate and shared
+install-lock protection on this receiver path; it does not prove that a race
+has occurred on a device.
+
+### Required ordering change
+
+- Introduce an explicit package-manager lifecycle state (not-ready,
+  recovering, ready, failed-safe).
+- Queue or defer host package-change rescans until recovery and initial scan
+  complete.
+- Serialize package scans with install/update/uninstall operations using one
+  documented lock order; avoid calling external package APIs while holding
+  broad locks unless required.
+- Make repeated scan requests coalesce rather than run concurrently.
+- Do not publish package components or broadcast registrations for a package
+  whose durable transaction record is pending.
+- Add tests for a package-change broadcast before readiness, during scan,
+  during install, and during uninstall, including duplicate notifications.
+
+The recovery journal must be processed before the package manager transitions
+to ready. This remains an implementation requirement; no lifecycle gate,
+journal, or concurrency fix is included in this documentation-only commit.

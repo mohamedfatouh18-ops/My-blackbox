@@ -46,12 +46,13 @@ public class BPackageInstallerService extends IBPackageInstallerService.Stub imp
     @Override
     public int uninstallPackageAsUser(BPackageSettings ps, boolean removeApp, int userId) {
         List<Executor> executors = new ArrayList<>();
+        // Remove per-user data before shared APK/metadata files. If private-data
+        // cleanup fails, the installed package must retain its executable APK and
+        // package.conf so the package manager can still recover and retry.
+        executors.add(new RemoveUserExecutor());
         if (removeApp) {
-            
             executors.add(new RemoveAppExecutor());
         }
-        
-        executors.add(new RemoveUserExecutor());
         InstallOption option = ps.installOption;
         for (Executor executor : executors) {
             int exec = executor.exec(ps, option, userId);

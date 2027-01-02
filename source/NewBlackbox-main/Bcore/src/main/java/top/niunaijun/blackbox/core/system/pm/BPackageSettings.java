@@ -4,7 +4,9 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import android.util.AtomicFile;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +25,8 @@ public class BPackageSettings implements Parcelable {
     public InstallOption installOption;
     public Map<Integer, BPackageUserState> userState = new HashMap<>();
     static final BPackageUserState DEFAULT_USER_STATE = new BPackageUserState();
+    // Storage-only transaction marker; intentionally excluded from Parcelable/Binder data.
+    String storageTransactionId;
 
     public BPackageSettings() {
     }
@@ -103,6 +107,14 @@ public class BPackageSettings implements Parcelable {
     }
 
     public boolean save() {
+        return save(null);
+    }
+
+    /**
+     * Persists package metadata and its filesystem transaction marker atomically.
+     * The marker is part of package.conf, not the Binder Parcelable layout.
+     */
+    public boolean save(String transactionId) {
         synchronized (this) {
             Parcel parcel = Parcel.obtain();
             AtomicFile atomicFile = new AtomicFile(BEnvironment.getPackageConf(pkg.packageName));
@@ -110,9 +122,14 @@ public class BPackageSettings implements Parcelable {
             try {
                 writeToParcel(parcel, 0);
                 parcel.setDataPosition(0);
+                ByteArrayOutputStream parcelBytes = new ByteArrayOutputStream();
+                FileUtils.writeParcelToOutput(parcel, parcelBytes);
+                byte[] stored = PackageSettingsStorage.encode(parcelBytes.toByteArray(), transactionId);
                 fileOutputStream = atomicFile.startWrite();
-                FileUtils.writeParcelToOutput(parcel, fileOutputStream);
+                fileOutputStream.write(stored);
+                fileOutputStream.flush();
                 atomicFile.finishWrite(fileOutputStream);
+                storageTransactionId = transactionId;
                 return true;
             } catch (Throwable e) {
                 e.printStackTrace();

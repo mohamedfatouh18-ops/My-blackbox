@@ -1,6 +1,5 @@
 package top.niunaijun.blackbox.core.system.pm.installer;
 
-
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -12,77 +11,185 @@ import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.FileUtils;
 import top.niunaijun.blackbox.utils.NativeUtils;
 
-
+/**
+ * Copies package code through sibling staging paths. Existing APKs and native
+ * libraries are retained until every new artifact has been prepared.
+ */
 public class CopyExecutor implements Executor {
 
     @Override
     public int exec(BPackageSettings ps, InstallOption option, int userId) {
-        try {
-            if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
-                List<File> allApks = new ArrayList<>();
-                if (ps.pkg.baseCodePath != null) {
-                    allApks.add(new File(ps.pkg.baseCodePath));
-                }
-                if (ps.pkg.splitCodePaths != null) {
-                    for (String splitPath : ps.pkg.splitCodePaths) {
-                        if (splitPath != null && !splitPath.isEmpty()) {
-                            allApks.add(new File(splitPath));
-                        }
-                    }
-                }
-                NativeUtils.copyNativeLib(allApks, BEnvironment.getAppLibDir(ps.pkg.packageName));
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
+        if (ps == null || ps.pkg == null || option == null) {
             return -1;
         }
-        if (option.isFlag(InstallOption.FLAG_STORAGE)) {
-            
-            File origFile = new File(ps.pkg.baseCodePath);
-            File newFile = BEnvironment.getBaseApkDir(ps.pkg.packageName);
-            try {
-                if (option.isFlag(InstallOption.FLAG_URI_FILE)) {
-                    boolean b = FileUtils.renameTo(origFile, newFile);
-                    if (!b) {
-                        FileUtils.copyFile(origFile, newFile);
-                    }
-                } else {
-                    FileUtils.copyFile(origFile, newFile);
-                }
-                newFile.setReadOnly();
-                
-                ps.pkg.baseCodePath = newFile.getAbsolutePath();
-
-                if (ps.pkg.splitCodePaths != null && ps.pkg.splitCodePaths.length > 0) {
-                    File appDir = BEnvironment.getAppDir(ps.pkg.packageName);
-                    List<String> copiedSplits = new ArrayList<>(ps.pkg.splitCodePaths.length);
-                    for (int i = 0; i < ps.pkg.splitCodePaths.length; i++) {
-                        String splitPath = ps.pkg.splitCodePaths[i];
-                        if (splitPath == null || splitPath.isEmpty()) {
-                            continue;
-                        }
-                        File origSplit = new File(splitPath);
-                        if (!origSplit.exists() || !origSplit.isFile()) {
-                            continue;
-                        }
-                        String targetName = origSplit.getName();
-                        if (!targetName.endsWith(".apk")) {
-                            targetName = "split_" + i + ".apk";
-                        }
-                        File newSplit = new File(appDir, targetName);
-                        FileUtils.copyFile(origSplit, newSplit);
-                        newSplit.setReadOnly();
-                        copiedSplits.add(newSplit.getAbsolutePath());
-                    }
-                    ps.pkg.splitCodePaths = copiedSplits.toArray(new String[0]);
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-                return -1;
-            }
-        } else if (option.isFlag(InstallOption.FLAG_SYSTEM)) {
-            
+        if (!option.isFlag(InstallOption.FLAG_STORAGE)) {
+            return 0;
         }
-        return 0;
+
+        File appDir = BEnvironment.getAppDir(ps.pkg.packageName);
+        if (!appDir.isDirectory() || !appDir.canWrite()
+                || ps.pkg.baseCodePath == null) {
+            return -1;
+        }
+
+        File sourceBase = new File(ps.pkg.baseCodePath);
+        if (!sourceBase.isFile() || !sourceBase.canRead()) {
+            return -1;
+        }
+
+        String suffix = ".stage-" + android.os.Process.myPid()
+                + "-" + System.nanoTime();
+        File stagedBase = new File(appDir, "base.apk" + suffix);
+        File targetBase = BEnvironment.getBaseApkDir(ps.pkg.packageName);
+        File backupBase = new File(appDir, "base.apk.backup" + suffix);
+        File stagedLib = new File(appDir, "lib" + suffix);
+        File targetLib = BEnvironment.getAppLibDir(ps.pkg.packageName);
+        File backupLib = new File(appDir, "lib.backup" + suffix);
+
+        List<File> stagedSplits = new ArrayList<>();
+        List<File> targetSplits = new ArrayList<>();
+        List<File> backupSplits = new ArrayList<>();
+        String[] newSplitPaths = new String[0];
+        boolean baseBackedUp = false;
+        boolean baseCommitted = false;
+        boolean libBackedUp = false;
+        boolean libCommitted = false;
+        List<Integer> splitBackedUp = new ArrayList<>();
+        List<Integer> splitCommitted = new ArrayList<>();
+
+        try {
+            copyAndVerify(sourceBase, stagedBase);
+            stagedBase.setReadOnly();
+
+            List<File> allApks = new ArrayList<>();
+            allApks.add(sourceBase);
+            if (ps.pkg.splitCodePaths != null) {
+                for (int i = 0; i < ps.pkg.splitCodePaths.length; i++) {
+                    String splitPath = ps.pkg.splitCodePaths[i];
+                    if (splitPath == null || splitPath.isEmpty()) {
+                        continue;
+                    }
+                    File sourceSplit = new File(splitPath);
+                    if (!sourceSplit.isFile() || !sourceSplit.canRead()) {
+                        throw new IOException("Missing split APK: " + splitPath);
+                    }
+                    String name = sourceSplit.getName();
+                    if (!name.endsWith(".apk")) {
+                        name = "split_" + i + ".apk";
+                    }
+                    File staged = new File(appDir, name + suffix);
+                    File target = new File(appDir, name);
+                    File backup = new File(appDir, name + ".backup" + suffix);
+                    copyAndVerify(sourceSplit, staged);
+                    staged.setReadOnly();
+                    stagedSplits.add(staged);
+                    targetSplits.add(target);
+                    backupSplits.add(backup);
+                    allApks.add(sourceSplit);
+                }
+            }
+
+            if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
+                if (!stagedLib.mkdirs() && !stagedLib.isDirectory()) {
+                    throw new IOException("Cannot create staged native library directory");
+                }
+                NativeUtils.copyNativeLib(allApks, stagedLib);
+                if (!stagedLib.isDirectory() || !stagedLib.canRead()) {
+                    throw new IOException("Native library staging failed");
+                }
+            }
+
+            // Back up every destination before publishing any staged artifact.
+            if (targetBase.exists()) {
+                requireRename(targetBase, backupBase);
+                baseBackedUp = true;
+            }
+            for (int i = 0; i < targetSplits.size(); i++) {
+                File target = targetSplits.get(i);
+                if (target.exists()) {
+                    requireRename(target, backupSplits.get(i));
+                    splitBackedUp.add(i);
+                }
+            }
+            if (!option.isFlag(InstallOption.FLAG_SYSTEM) && targetLib.exists()) {
+                requireRename(targetLib, backupLib);
+                libBackedUp = true;
+            }
+
+            requireRename(stagedBase, targetBase);
+            baseCommitted = true;
+            for (int i = 0; i < stagedSplits.size(); i++) {
+                requireRename(stagedSplits.get(i), targetSplits.get(i));
+                splitCommitted.add(i);
+            }
+            if (!option.isFlag(InstallOption.FLAG_SYSTEM)) {
+                requireRename(stagedLib, targetLib);
+                libCommitted = true;
+            }
+
+            targetBase.setReadOnly();
+            newSplitPaths = new String[targetSplits.size()];
+            for (int i = 0; i < targetSplits.size(); i++) {
+                targetSplits.get(i).setReadOnly();
+                newSplitPaths[i] = targetSplits.get(i).getAbsolutePath();
+            }
+
+            // Update parsed package paths only after the filesystem commit.
+            ps.pkg.baseCodePath = targetBase.getAbsolutePath();
+            ps.pkg.splitCodePaths = newSplitPaths;
+
+            if (backupBase.exists()) FileUtils.deleteDir(backupBase);
+            for (File backup : backupSplits) {
+                if (backup.exists()) FileUtils.deleteDir(backup);
+            }
+            if (backupLib.exists()) FileUtils.deleteDir(backupLib);
+            return 0;
+        } catch (Exception e) {
+            e.printStackTrace();
+            // Roll back in reverse publication order. A failed rollback leaves
+            // the backup in place rather than deleting the last known-good copy.
+            for (int i = splitCommitted.size() - 1; i >= 0; i--) {
+                FileUtils.deleteDir(targetSplits.get(splitCommitted.get(i)));
+            }
+            if (libCommitted) FileUtils.deleteDir(targetLib);
+            if (baseCommitted) FileUtils.deleteDir(targetBase);
+
+            for (int i = splitBackedUp.size() - 1; i >= 0; i--) {
+                int index = splitBackedUp.get(i);
+                if (backupSplits.get(index).exists()) {
+                    backupSplits.get(index).renameTo(targetSplits.get(index));
+                }
+            }
+            if (libBackedUp && backupLib.exists()) backupLib.renameTo(targetLib);
+            if (baseBackedUp && backupBase.exists()) backupBase.renameTo(targetBase);
+            return -1;
+        } finally {
+            if (stagedBase.exists()) FileUtils.deleteDir(stagedBase);
+            for (File staged : stagedSplits) {
+                if (staged.exists()) FileUtils.deleteDir(staged);
+            }
+            if (stagedLib.exists()) FileUtils.deleteDir(stagedLib);
+        }
+    }
+
+    private static void copyAndVerify(File source, File target) throws IOException {
+        if (source == null || target == null || !source.isFile()) {
+            throw new IOException("Invalid APK source or staging target");
+        }
+        File parent = target.getParentFile();
+        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+            throw new IOException("Cannot create APK staging directory");
+        }
+        FileUtils.copyFile(source, target);
+        if (!target.isFile() || target.length() != source.length()
+                || target.length() <= 0) {
+            throw new IOException("Staged APK verification failed: " + source.getName());
+        }
+    }
+
+    private static void requireRename(File source, File target) throws IOException {
+        if (!source.renameTo(target)) {
+            throw new IOException("Could not rename " + source + " to " + target);
+        }
     }
 }

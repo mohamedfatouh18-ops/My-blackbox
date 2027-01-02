@@ -973,8 +973,22 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 return result.installError("install apk error.");
             }
             synchronized (mPackages) {
+                BPackageUserState previousUserState = bPackageSettings.userState.get(userId);
+                BPackageUserState previousStateCopy = previousUserState == null
+                        ? null : new BPackageUserState(previousUserState);
                 bPackageSettings.setInstalled(true, userId);
-                bPackageSettings.save();
+                if (!bPackageSettings.save()) {
+                    // AtomicFile keeps the last committed settings file. Restore the
+                    // in-memory user state too, and do not publish resolver/monitor
+                    // changes for an installation whose metadata was not committed.
+                    if (previousStateCopy == null) {
+                        bPackageSettings.userState.remove(userId);
+                    } else {
+                        bPackageSettings.userState.put(userId, previousStateCopy);
+                    }
+                    return result.installError(packageName,
+                            "Unable to persist installed package settings.");
+                }
             }
             mComponentResolver.removeAllComponents(bPackageSettings.pkg);
             mComponentResolver.addAllComponents(bPackageSettings.pkg);

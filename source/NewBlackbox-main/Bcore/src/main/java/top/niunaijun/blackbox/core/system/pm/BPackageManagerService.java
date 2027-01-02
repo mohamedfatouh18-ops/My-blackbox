@@ -595,26 +595,33 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                 if (ps == null)
                     return;
                 BProcessManagerService.get().killAllByPackageName(packageName);
-                boolean uninstallFailed = false;
-                for (Integer userId : new ArrayList<>(ps.getUserIds())) {
-                    int i = BPackageInstallerService.get().uninstallPackageAsUser(ps, true, userId);
-                    if (i < 0) {
-                        uninstallFailed = true;
+                List<Integer> userIds = new ArrayList<>(ps.getUserIds());
+                if (userIds.isEmpty()) {
+                    Slog.e(TAG, "Refusing bulk uninstall without user state for " + packageName);
+                    return;
+                }
+
+                // The APK directory is shared by every virtual user. Keep it until
+                // all per-user data and permission cleanup has succeeded, then remove
+                // it exactly once in the final iteration.
+                for (int index = 0; index < userIds.size(); index++) {
+                    Integer userId = userIds.get(index);
+                    boolean removeApp = index == userIds.size() - 1;
+                    int result = BPackageInstallerService.get()
+                            .uninstallPackageAsUser(ps, removeApp, userId);
+                    if (result < 0) {
                         Slog.e(TAG, "uninstallPackage failed for " + packageName
-                                + " userId=" + userId + " result=" + i);
-                        continue;
+                                + " userId=" + userId + " result=" + result);
+                        return;
                     }
                     if (!BVirtualPermissionStore.forUser(userId).clearPackage(packageName)) {
-                        uninstallFailed = true;
                         Slog.e(TAG, "Unable to persist permission cleanup for " + packageName
                                 + " userId=" + userId);
-                        continue;
+                        return;
                     }
-                    onPackageUninstalled(packageName, true, userId);
+                    onPackageUninstalled(packageName, removeApp, userId);
                 }
-                // Do not remove the shared package record if any user's uninstall
-                // failed; the remaining installation still needs valid metadata.
-                if (uninstallFailed) return;
+
                 mSettings.removePackage(packageName);
                 mComponentResolver.removeAllComponents(ps.pkg);
             }

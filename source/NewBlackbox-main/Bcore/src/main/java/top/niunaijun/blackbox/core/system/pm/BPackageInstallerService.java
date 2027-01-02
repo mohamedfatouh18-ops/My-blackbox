@@ -63,6 +63,14 @@ public class BPackageInstallerService extends IBPackageInstallerService.Stub imp
         return 0;
     }
 
+    /**
+     * Removes the shared APK and metadata directory after all virtual users'
+     * private data has been cleaned successfully.
+     */
+    public int removeSharedApp(BPackageSettings ps, int userId) {
+        return new RemoveAppExecutor().exec(ps, ps.installOption, userId);
+    }
+
     @Override
     public int clearPackage(BPackageSettings ps, int userId) {
         List<Executor> executors = new ArrayList<>();

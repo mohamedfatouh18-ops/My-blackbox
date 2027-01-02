@@ -96,8 +96,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
                         // received before readiness. Later scans must not overlap
                         // install, update, or uninstall filesystem transactions.
                         if (mSystemReady) {
-                            mSettings.scanPackage();
-                            rebuildComponentResolver();
+                            rescanPackagesAndComponents();
                         }
                     }
                 }
@@ -1067,13 +1066,14 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
         return new ArrayList<>(mPackages.values());
     }
 
-    private void rebuildComponentResolver() {
+    private void rescanPackagesAndComponents() {
         synchronized (mPackages) {
-            // ComponentResolver exposes package-scoped removal only.
-            // Remove the currently indexed package components before rebuilding.
+            // Remove old resolver entries before scanning: a package that was
+            // removed from settings must not leave stale components registered.
             for (BPackageSettings value : mPackages.values()) {
                 mComponentResolver.removeAllComponents(value.pkg);
             }
+            mSettings.scanPackage();
             for (BPackageSettings value : mPackages.values()) {
                 mComponentResolver.addAllComponents(value.pkg);
             }
@@ -1086,8 +1086,7 @@ public class BPackageManagerService extends IBPackageManagerService.Stub impleme
             if (mSystemReady) {
                 return;
             }
-            mSettings.scanPackage();
-            rebuildComponentResolver();
+            rescanPackagesAndComponents();
             // Publish readiness only after package settings and components are
             // reconstructed. A receiver waiting on mInstallLock will then run
             // a serialized follow-up scan if its broadcast arrived meanwhile.

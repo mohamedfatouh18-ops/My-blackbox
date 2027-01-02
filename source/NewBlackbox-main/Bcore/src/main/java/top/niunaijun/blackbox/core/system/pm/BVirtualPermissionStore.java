@@ -75,8 +75,15 @@ public final class BVirtualPermissionStore {
         if (!valid) return false;
         String entry = key(packageName, permissionName);
         if (!grants.contains(entry) && grants.size() >= MAX_ENTRIES) return false;
+        Set<String> before = new HashSet<>(grants);
         grants.add(entry);
-        return persist();
+        if (persist()) return true;
+        // Keep the in-memory snapshot aligned with the last known state even
+        // though the store is now invalid and permission checks fail closed.
+        grants.clear();
+        grants.addAll(before);
+        valid = false;
+        return false;
     }
 
     /**
@@ -131,8 +138,15 @@ public final class BVirtualPermissionStore {
         validateIdentity(packageName, permissionName);
         ensureLoaded();
         if (!valid) return false;
+        Set<String> before = new HashSet<>(grants);
         grants.remove(key(packageName, permissionName));
-        return persist();
+        if (persist()) return true;
+        // A failed write must not expose an uncommitted revocation snapshot.
+        // The invalid flag still makes all subsequent checks fail closed.
+        grants.clear();
+        grants.addAll(before);
+        valid = false;
+        return false;
     }
 
     public synchronized boolean clearPackage(String packageName) {

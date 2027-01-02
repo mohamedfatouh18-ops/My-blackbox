@@ -1,7 +1,10 @@
 package top.niunaijun.blackbox.core.system.pm.installer;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -278,8 +281,33 @@ public class CopyExecutor implements Executor {
         }
         FileUtils.copyFile(source, target);
         if (!target.isFile() || target.length() != source.length()
-                || target.length() <= 0) {
+                || target.length() <= 0
+                || !MessageDigest.isEqual(sha256(source), sha256(target))) {
             throw new IOException("Staged APK verification failed: " + source.getName());
+        }
+    }
+
+    /**
+     * Computes a streaming SHA-256 digest so large APKs are verified without
+     * loading the complete file into memory.
+     */
+    private static byte[] sha256(File file) throws IOException {
+        final MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException impossibleOnAndroid) {
+            throw new IOException("SHA-256 is unavailable", impossibleOnAndroid);
+        }
+        FileInputStream input = new FileInputStream(file);
+        try {
+            byte[] buffer = new byte[16 * 1024];
+            int count;
+            while ((count = input.read(buffer)) != -1) {
+                digest.update(buffer, 0, count);
+            }
+            return digest.digest();
+        } finally {
+            input.close();
         }
     }
 

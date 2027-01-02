@@ -4,7 +4,6 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import android.util.AtomicFile;
 
-import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -16,7 +15,6 @@ import top.niunaijun.blackbox.core.env.BEnvironment;
 import top.niunaijun.blackbox.core.system.user.BUserHandle;
 import top.niunaijun.blackbox.entity.pm.InstallOption;
 import top.niunaijun.blackbox.utils.CloseUtils;
-import top.niunaijun.blackbox.utils.FileUtils;
 
 
 public class BPackageSettings implements Parcelable {
@@ -122,9 +120,7 @@ public class BPackageSettings implements Parcelable {
             try {
                 writeToParcel(parcel, 0);
                 parcel.setDataPosition(0);
-                ByteArrayOutputStream parcelBytes = new ByteArrayOutputStream();
-                FileUtils.writeParcelToOutput(parcel, parcelBytes);
-                byte[] stored = PackageSettingsStorage.encode(parcelBytes.toByteArray(), transactionId);
+                byte[] stored = PackageSettingsStorage.encode(parcel.marshall(), transactionId);
                 fileOutputStream = atomicFile.startWrite();
                 fileOutputStream.write(stored);
                 fileOutputStream.flush();

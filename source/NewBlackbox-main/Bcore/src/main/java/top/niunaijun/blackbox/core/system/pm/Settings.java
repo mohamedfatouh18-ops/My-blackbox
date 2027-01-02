@@ -231,10 +231,13 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
                 return;
             }
 
-            packageSettingsIn.unmarshall(bPackageSettingsBytes, 0, bPackageSettingsBytes.length);
+            PackageSettingsStorage.Decoded storedSettings =
+                    PackageSettingsStorage.decode(bPackageSettingsBytes);
+            packageSettingsIn.unmarshall(storedSettings.payload, 0, storedSettings.payload.length);
             packageSettingsIn.setDataPosition(0);
 
             BPackageSettings bPackageSettings = new BPackageSettings(packageSettingsIn);
+            bPackageSettings.storageTransactionId = storedSettings.transactionId;
             if (bPackageSettings.pkg == null
                     || bPackageSettings.pkg.packageName == null
                     || !packageName.equals(bPackageSettings.pkg.packageName)

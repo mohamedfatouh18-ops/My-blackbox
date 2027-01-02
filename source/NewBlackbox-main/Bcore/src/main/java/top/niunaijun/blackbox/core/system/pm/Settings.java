@@ -177,18 +177,35 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
     public void scanPackage() {
         synchronized (mPackages) {
             File appRootDir = BEnvironment.getAppRootDir();
-            FileUtils.mkdirs(appRootDir);
+            if (!appRootDir.exists()) {
+                FileUtils.mkdirs(appRootDir);
+            }
+            // A failed mkdir/list operation is not an empty package directory.
+            // Keep the in-memory package registry intact when storage is unavailable.
+            if (!appRootDir.isDirectory() || !appRootDir.canRead()) {
+                Slog.e(TAG, "Unable to scan virtual app root: " + appRootDir);
+                return;
+            }
             File[] apps = appRootDir.listFiles();
+            if (apps == null) {
+                Slog.e(TAG, "Unable to list virtual app root: " + appRootDir);
+                return;
+            }
             for (File app : apps) {
-                if (!app.isDirectory()) {
-                    continue;
+                if (app.isDirectory()) {
+                    scanPackage(app.getName());
                 }
-                scanPackage(app.getName());
             }
         }
     }
 
     public void scanPackage(String packageName) {
+        if (packageName == null || packageName.length() == 0
+                || packageName.contains("/") || packageName.contains("\\\\")
+                || ".".equals(packageName) || "..".equals(packageName)) {
+            Slog.e(TAG, "Refusing invalid package scan name: " + packageName);
+            return;
+        }
         synchronized (mPackages) {
             updatePackageLP(BEnvironment.getAppDir(packageName));
         }
@@ -199,36 +216,63 @@ import top.niunaijun.blackbox.utils.compat.PackageParserCompat;
         Parcel packageSettingsIn = Parcel.obtain();
         File packageConf = BEnvironment.getPackageConf(packageName);
         try {
+            // Missing, unreadable, or temporarily unavailable metadata must never
+            // trigger deletion of the APK/data directory or package-uninstall events.
+            if (!app.isDirectory() || !app.canRead()
+                    || !packageConf.isFile() || !packageConf.canRead()) {
+                Slog.e(TAG, "Package metadata is unavailable; preserving package files: "
+                        + packageName);
+                return;
+            }
             byte[] bPackageSettingsBytes = FileUtils.toByteArray(packageConf);
+            if (bPackageSettingsBytes == null || bPackageSettingsBytes.length == 0) {
+                Slog.e(TAG, "Package metadata is empty; preserving package files: "
+                        + packageName);
+                return;
+            }
 
             packageSettingsIn.unmarshall(bPackageSettingsBytes, 0, bPackageSettingsBytes.length);
             packageSettingsIn.setDataPosition(0);
 
             BPackageSettings bPackageSettings = new BPackageSettings(packageSettingsIn);
+            if (bPackageSettings.pkg == null
+                    || bPackageSettings.pkg.packageName == null
+                    || !packageName.equals(bPackageSettings.pkg.packageName)
+                    || bPackageSettings.installOption == null) {
+                Slog.e(TAG, "Package metadata failed identity validation; preserving files: "
+                        + packageName);
+                return;
+            }
             bPackageSettings.pkg.mExtras = bPackageSettings;
+            boolean metadataChanged = false;
             if (bPackageSettings.installOption.isFlag(InstallOption.FLAG_SYSTEM)) {
                 PackageInfo packageInfo = BlackBoxCore.getPackageManager().getPackageInfo(packageName, PackageManager.GET_META_DATA);
                 String currPackageSourcePath = packageInfo.applicationInfo.sourceDir;
                 if (!currPackageSourcePath.equals(bPackageSettings.pkg.baseCodePath)) {
-                    
                     BProcessManagerService.get().killAllByPackageName(bPackageSettings.pkg.packageName);
                     BPackageSettings newPkg = reInstallBySystem(packageInfo, bPackageSettings.installOption);
+                    if (newPkg == null || newPkg.pkg == null) {
+                        Slog.e(TAG, "System package refresh returned no package: " + packageName);
+                        return;
+                    }
                     bPackageSettings.pkg = newPkg.pkg;
+                    metadataChanged = true;
                 }
             } else {
                 bPackageSettings.pkg.applicationInfo = PackageManagerCompat.generateApplicationInfo(bPackageSettings.pkg, 0, BPackageUserState.create(), 0);
             }
-            bPackageSettings.save();
+            if (metadataChanged && !bPackageSettings.save()) {
+                Slog.e(TAG, "Unable to persist refreshed system package metadata: "
+                        + packageName);
+                return;
+            }
             mPackages.put(bPackageSettings.pkg.packageName, bPackageSettings);
             Slog.d(TAG, "loaded Package: " + packageName);
         } catch (Throwable e) {
+            // Parcel/IO/parser failures are not proof that an installation is corrupt.
+            // Preserve both on-disk data and any previously loaded in-memory record.
+            Slog.e(TAG, "Unable to load package metadata; preserving package: " + packageName);
             e.printStackTrace();
-            
-            FileUtils.deleteDir(app);
-            removePackage(packageName);
-            BProcessManagerService.get().killAllByPackageName(packageName);
-            BPackageManagerService.get().onPackageUninstalled(packageName, true, BUserHandle.USER_ALL);
-            Slog.d(TAG, "bad Package: " + packageName);
         } finally {
             packageSettingsIn.recycle();
         }
